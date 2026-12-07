@@ -51,6 +51,14 @@ function portraitLayout(H) {
 
 const RING_R = 33;
 const RING_C = 2 * Math.PI * RING_R;
+const STREET_LABELS = {
+  preflop: '프리플롭',
+  flop: '플롭',
+  turn: '턴',
+  river: '리버',
+  showdown: '쇼다운',
+  done: '판 종료',
+};
 
 /** 좌석 위치: 나는 맨 아래, 시계 방향(왼쪽 위로)으로 진행, 맨 위 딜러 자리는 비운다 */
 function seatPoints(n, L) {
@@ -89,6 +97,9 @@ export function createTable(rootWrap, { onSeatClick } = {}) {
   const dealer = createDealer();
   const boardEls = Array.from({ length: 5 }, () => createCard('md'));
   const board = el('div', { class: 'board' }, boardEls.map((c) => el('div', { class: 'board-slot' }, c)));
+  const streetLabel = el('span', {}, '게임 대기');
+  const countdown = el('span', { class: 'table-countdown hidden', 'aria-hidden': 'true' });
+  const tableStatus = el('div', { class: 'table-status' }, streetLabel, countdown);
   const potStack = createStack({ label: false, cls: 'pot-stack' });
   const potLabel = el('div', { class: 'pot-label' });
   const pot = el('div', { class: 'pot' }, potStack, potLabel);
@@ -96,7 +107,7 @@ export function createTable(rootWrap, { onSeatClick } = {}) {
   const dealerBtn = el('div', { class: 'dealer-btn', title: '딜러 버튼' }, 'D');
   const seatsLayer = el('div', { class: 'seats-layer' });
   const betsLayer = el('div', { class: 'bets-layer' });
-  const stage = el('div', { class: 'stage' }, felt, dealer.root, board, pot, betsLayer, dealerBtn, seatsLayer, banner, fx);
+  const stage = el('div', { class: 'stage' }, felt, dealer.root, board, tableStatus, pot, betsLayer, dealerBtn, seatsLayer, banner, fx);
   rootWrap.append(stage);
 
   let mode = 'landscape';
@@ -133,6 +144,7 @@ export function createTable(rootWrap, { onSeatClick } = {}) {
     felt.style.height = `${L.rail[1] * 2}px`;
     place(dealer.root, L.dealer);
     place(board, L.board);
+    place(tableStatus, [L.board[0], L.board[1] + (mode === 'landscape' ? 65 : 58)]);
     place(pot, L.pot);
     place(banner, [L.board[0], L.board[1] + (mode === 'landscape' ? 100 : 96)]);
   }
@@ -162,7 +174,8 @@ export function createTable(rootWrap, { onSeatClick } = {}) {
     const avatar = el('div', { class: 'avatar' }, el('span', { class: 'avatar-letter' }), ring);
     const name = el('div', { class: 'seat-name' });
     const chips = el('div', { class: 'seat-chips' });
-    const plate = el('div', { class: 'seat-plate' }, avatar, el('div', { class: 'seat-info' }, name, chips));
+    const resultBadge = el('span', { class: 'seat-result hidden' });
+    const plate = el('div', { class: 'seat-plate' }, avatar, el('div', { class: 'seat-info' }, name, chips), resultBadge);
     const cardEls = [createCard(p.id === state.me ? 'lg' : 'sm'), createCard(p.id === state.me ? 'lg' : 'sm')];
     const cards = el('div', { class: 'seat-cards' }, cardEls);
     const status = el('div', { class: 'seat-status' });
@@ -174,7 +187,7 @@ export function createTable(rootWrap, { onSeatClick } = {}) {
     const bet = createStack({ cls: 'bet-stack' });
     betsLayer.append(bet);
     seatsLayer.append(root);
-    const s = { root, plate, avatar, ring: ring.querySelector('.ring-fg'), name, chips, cards, cardEls, status, handName, tags, bubble, bet, pos: [0, 0], betPos: [0, 0], lastStatus: '' };
+    const s = { root, plate, avatar, ring: ring.querySelector('.ring-fg'), name, chips, resultBadge, cards, cardEls, status, handName, tags, bubble, bet, pos: [0, 0], betPos: [0, 0], lastStatus: '' };
     avatar.style.setProperty('--hue', hueOf(p.name));
     avatar.querySelector('.avatar-letter').textContent = initial(p.name);
     return s;
@@ -310,28 +323,66 @@ export function createTable(rootWrap, { onSeatClick } = {}) {
 
   function postEvents(evs) {
     const banners = [];
+    const collectIndex = evs.findIndex((e) => e.type === 'collect');
+    const collectedBets = new Map();
+    if (collectIndex >= 0) {
+      for (const p of prev?.players ?? []) collectedBets.set(p.id, p.bet);
+      for (const e of evs.slice(0, collectIndex)) {
+        if (e.type === 'action' && e.amount > 0) {
+          collectedBets.set(e.pid, (collectedBets.get(e.pid) ?? 0) + e.amount);
+        }
+      }
+    }
+    function sendBetChips(seat, amount, hidePile = false) {
+      const [x, y] = posOf(seat.bet.querySelector('.pile'));
+      const side = seat.pos[0] < L.cx ? -1 : 1;
+      const from = [seat.pos[0] + side * 78, seat.pos[1] - 13];
+      if (hidePile) seat.bet.classList.add('blind-arriving');
+      fly(flyingChips(amount), from, [x, y + 11], {
+        duration: 360, arc: 5, easing: 'cubic-bezier(.18,.6,.35,1)',
+      }).then(() => {
+        if (!hidePile) return;
+        seat.bet.classList.remove('blind-arriving');
+        if (seat.bet.classList.contains('empty')) return;
+        seat.bet.querySelector('.pile').animate(
+          [{ transform: 'translateY(-2px)' }, { transform: 'translateY(0)' }],
+          { duration: 130, easing: 'ease-out' },
+        );
+      });
+    }
     for (const e of evs) {
       switch (e.type) {
         case 'deal': {
+          dealer.mood('smile', 1200);
+          play('holdemChips', reducedMotion() ? 0 : 270, 2);
+          if (!reducedMotion() && collectIndex < 0) {
+            for (const p of state.players) {
+              const seat = seats.get(p.id);
+              if (seat && p.bet > 0 && (p.id === state.hand.sbId || p.id === state.hand.bbId)) {
+                sendBetChips(seat, p.bet, true);
+              }
+            }
+          }
           let i = 0;
           for (let round = 0; round < 2; round++)
             for (const pid of e.order) {
               const s = seats.get(pid);
               if (!s) continue;
               dealIn(s.cardEls[round], i * 90);
-              play('deal', i * 90);
+              play('holdemDeal', i * 90);
               i++;
             }
           dealer.say(state.dealerLine);
           break;
         }
         case 'street': {
+          dealer.mood('focused', 1400);
           const start = e.street === 'flop' ? 0 : e.street === 'turn' ? 3 : 4;
           const count = e.street === 'flop' ? 3 : 1;
           for (let i = 0; i < count; i++) {
             dealIn(boardEls[start + i], i * 160);
-            play('deal', i * 160);
-            play('flip', 420 + i * 160);
+            play('holdemDeal', i * 160);
+            play('holdemFlip', 420 + i * 160);
           }
           break;
         }
@@ -353,40 +404,34 @@ export function createTable(rootWrap, { onSeatClick } = {}) {
             }
           } else if (e.action === 'check') play('check');
           else {
-            if (e.amount > 0 && !reducedMotion()) {
-              const from = s.pos;
-              const to = s.betPos;
-              s.bet.animate(
-                [
-                  { transform: `translate(calc(-50% + ${from[0] - to[0]}px), calc(-50% + ${from[1] - to[1]}px)) scale(.7)`, opacity: 0.4 },
-                  { transform: 'translate(-50%, -50%)', opacity: 1 },
-                ],
-                { duration: 380, easing: 'cubic-bezier(.25,.8,.25,1)' },
-              );
+            if (e.amount > 0 && collectIndex < 0 && !reducedMotion()) sendBetChips(s, e.amount);
+            if (e.amount > 0 && collectIndex < 0) {
+              play('holdemChips', reducedMotion() ? 0 : 270, e.action === 'allin' ? 6 : e.action === 'call' ? 3 : 4);
             }
-            play(e.action === 'allin' ? 'allin' : 'chips', 0, e.action === 'call' ? 3 : 4);
           }
           break;
         }
         case 'collect': {
-          // 이전 상태의 베팅을 가운데로 모은다
+          // 같은 메시지에 포함된 마지막 베팅도 함께 모은다.
           let i = 0;
-          for (const p of prev?.players ?? []) {
-            const s = seats.get(p.id);
-            if (!s || !p.bet) continue;
-            fly(flyingChips(p.bet), s.betPos, L.pot, { duration: 480, delay: i * 50, arc: 20 });
+          for (const [id, amount] of collectedBets) {
+            const s = seats.get(id);
+            if (!s || !amount || reducedMotion()) continue;
+            fly(flyingChips(amount), s.betPos, L.pot, { duration: 480, delay: i * 50, arc: 9 });
             i++;
           }
           if (i) {
             potHold = { until: performance.now() + 480 + i * 50, value: prev?.hand?.collected ?? 0 };
             renderPot();
             setTimeout(renderPot, 480 + i * 50 + 10);
-            play('chips', 350, 4);
+            play('holdemChips', 420, 5);
+          } else if (collectedBets.size) {
+            play('holdemChips', 0, 4);
           }
           break;
         }
         case 'reveal':
-          dealer.mood('surprised', 2000);
+          dealer.mood('focused', 2000);
           break;
         case 'win': {
           const results = state.hand?.results;
@@ -409,8 +454,20 @@ export function createTable(rootWrap, { onSeatClick } = {}) {
           const delay = results?.type === 'showdown' ? Math.max(1100, revealLeft + 650) : 500;
           winDelay = delay;
           revealDoneAt = performance.now() + delay;
+          const handNo = state.hand?.no;
           setTimeout(() => {
+            if (state.hand?.no !== handNo) return;
             dealer.say(state.dealerLine);
+            dealer.mood('happy', 3000);
+            const winners = new Set(winnerIds);
+            for (const [id, seat] of seats) {
+              const outcome = winners.has(id) ? 'won' :
+                results?.type === 'showdown' && Object.hasOwn(results.hands, id) ? 'lost' : '';
+              if (!outcome) continue;
+              seat.root.dataset.result = outcome;
+              seat.resultBadge.textContent = outcome === 'won' ? '팟 획득' : '쇼다운 패배';
+              seat.resultBadge.classList.remove('hidden');
+            }
             renderCards();
           }, delay + 10);
           potHold = { until: performance.now() + delay, value: state.hand?.pot ?? 0 };
@@ -443,7 +500,6 @@ export function createTable(rootWrap, { onSeatClick } = {}) {
           });
           const iWon = winnerIds.includes(state.me);
           setTimeout(() => play(iWon ? 'win' : 'pot'), delay);
-          dealer.mood('happy', 3000);
           if (results) banners.push(bannerText(results));
           break;
         }
@@ -612,8 +668,15 @@ export function createTable(rootWrap, { onSeatClick } = {}) {
 
     const h = state.hand;
     const live = h && h.street !== 'done';
+    streetLabel.textContent = STREET_LABELS[h?.street] ?? '게임 대기';
+    countdown.classList.toggle('hidden', !live || !h.toActId);
+    if (!live || !h.toActId) tableStatus.classList.remove('urgent');
     for (const p of state.players) {
       const s = seats.get(p.id);
+      if (prev?.hand?.no !== h?.no) {
+        delete s.root.dataset.result;
+        s.resultBadge.classList.add('hidden');
+      }
       s.name.textContent = p.name + (p.id === state.me ? ' (나)' : '');
       s.root.classList.toggle('active', !!live && h.toActId === p.id);
       s.root.classList.toggle('folded', !!live && p.folded);
@@ -671,12 +734,16 @@ export function createTable(rootWrap, { onSeatClick } = {}) {
       const s = seats.get(state.hand.toActId);
       const total = state.hand.turnMsTotal || 1;
       const left = Math.max(0, state.hand.turnMsLeft - (performance.now() - state.receivedAt));
+      const seconds = Math.ceil(left / 1000);
+      const text = `${seconds}초`;
+      if (countdown.textContent !== text) countdown.textContent = text;
+      tableStatus.classList.toggle('urgent', seconds <= 5);
       if (s) {
         const f = left / total;
         s.ring.setAttribute('stroke-dashoffset', String(RING_C * (1 - f)));
         s.ring.style.stroke = f > 0.5 ? '#7fe0a6' : f > 0.25 ? '#f1c04b' : '#ff6b5e';
         if (state.hand.toActId === state.me && left > 0 && left <= 5000) {
-          const sec = Math.ceil(left / 1000);
+          const sec = seconds;
           if (sec !== lastTick) {
             lastTick = sec;
             play('tick');

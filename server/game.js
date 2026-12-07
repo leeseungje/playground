@@ -1,5 +1,6 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { newDeck, bestHand, compareScore, handDetail } from './cards.js';
+import { PRACTICE_PROFILES, decidePracticeAction } from './practice-bot.js';
 
 export const DEFAULTS = {
   maxPlayers: 9,
@@ -45,8 +46,9 @@ const clampInt = (v, [lo, hi]) => Math.min(hi, Math.max(lo, Math.round(Number(v)
  * 카드 정보는 viewFor() 에서만 밖으로 나가며, 다른 사람의 홀카드는 공개 전까지 절대 포함하지 않는다.
  */
 export class Room {
-  constructor(code, { onChange = () => {}, schedule, now = () => Date.now(), options = {} } = {}) {
+  constructor(code, { onChange = () => {}, schedule, now = () => Date.now(), options = {}, practiceOwner = null } = {}) {
     this.code = code;
+    this.practiceOwner = practiceOwner;
     this.opt = { ...DEFAULTS, ...options };
     this.settings = {
       startChips: this.opt.startChips,
@@ -140,7 +142,10 @@ export class Room {
 
   // ───────── 입장·퇴장 ─────────
 
-  join({ token, name, socketId }) {
+  join({ token, name, socketId, bot = false }) {
+    if (this.practiceOwner && !bot && token !== this.practiceOwner) {
+      return { error: '혼자 연습하는 테이블이에요' };
+    }
     if (this.banned?.has(token)) return { error: '투표로 내보내진 방이라 다시 들어갈 수 없어요' };
     let p = this.players.find((x) => x.token === token);
     if (p) {
@@ -186,6 +191,7 @@ export class Room {
       bought: lateToTourney ? back?.bought ?? 0 : back ? back.bought : this.settings.startChips,
       connected: true,
       socketId,
+      bot,
       rebuys: back ? back.rebuys : 0,
       leaving: false,
       seatNo: this.seatCounter++,
@@ -200,6 +206,15 @@ export class Room {
     this.emit('join', { pid: p.id });
     this.changed();
     return { player: p };
+  }
+
+  startPractice(botCount = 1) {
+    if (!this.practiceOwner || this.players.length !== 1) return;
+    for (const profile of PRACTICE_PROFILES.slice(0, botCount === 3 ? 3 : 1)) {
+      const { player } = this.join({ token: newId(), name: profile.name, socketId: null, bot: true });
+      if (player) player.practiceProfile = profile;
+    }
+    this.start(this.hostId);
   }
 
   stash(p) {
@@ -234,8 +249,8 @@ export class Room {
   }
 
   pickNewHost() {
-    const next = this.players.find((p) => p.connected && !p.leaving);
-    this.hostId = next ? next.id : this.players[0]?.id ?? null;
+    const next = this.players.find((p) => !p.bot && p.connected && !p.leaving);
+    this.hostId = next?.id ?? this.players.find((p) => !p.bot)?.id ?? null;
     if (next) this.say(`이제 ${next.name}님이 방장이에요.`);
   }
 
@@ -725,11 +740,27 @@ export class Room {
     this.turnCancel = this.schedule(() => {
       this.turnCancel = null;
       if (this.hand?.no !== handNo || this.currentSeat() !== s) return;
+      if (s.p.bot) {
+        this.playPracticeTurn(s);
+        return;
+      }
       const timeout = h.currentBet - s.bet > 0 ? 'fold' : 'check';
       this.say(`${s.p.name}님 시간이 지나 자동으로 ${ACTION_LABEL[timeout]}했어요.`);
       this.doAction(s, timeout);
       this.changed();
-    }, ms);
+    }, s.p.bot ? Math.min(ms, randomInt(700, 1900)) : ms);
+  }
+
+  playPracticeTurn(seat) {
+    const decision = decidePracticeAction({
+      hole: seat.hole,
+      board: this.hand.board,
+      opponents: this.alive().length - 1,
+      options: this.options(seat),
+      profile: seat.p.practiceProfile,
+      inPosition: seat.id === this.hand.buttonId,
+    });
+    this.act(seat.id, decision.type, decision.amount);
   }
 
   rescheduleTurnIfNeeded(playerId) {
@@ -1155,6 +1186,7 @@ export class Room {
         mine: v.voters.has(playerId),
         msLeft: Math.max(0, v.endsAt - now),
       })),
+      practice: !!this.practiceOwner,
       canRebuy: !!me && this.settings.mode === 'cash' && me.chips === 0 && !(mySeat && h.street !== 'done'),
     };
   }

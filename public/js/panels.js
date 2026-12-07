@@ -1,7 +1,7 @@
 // 옆 패널(채팅·기록·순위·딜러 로그), 방 설정 창, 토너먼트 우승 축하
 import { el, fmt, toast, hueOf, initial } from './util.js';
 import { miniCard } from './cards.js';
-import { play } from './sound.js';
+import { isTableMusicEnabled, setTableMusicEnabled, play } from './sound.js';
 
 export function createPanels(root, { send }) {
   let state = null;
@@ -234,6 +234,8 @@ export function openSettings(state, { send }) {
   );
   const blindUp = field('블라인드 상승 주기 (판)', 'blindUpHands', s.blindUpHands, lim.blindUpHands, '이 판 수마다 블라인드가 한 단계 올라요. 0이면 오르지 않아요');
   blindUp.classList.toggle('hidden', mode !== 'tournament');
+  const musicToggle = el('input', { type: 'checkbox', checked: isTableMusicEnabled() });
+  musicToggle.addEventListener('change', () => setTableMusicEnabled(musicToggle.checked));
   const form = el(
     'form',
     { class: 'settings-form' },
@@ -247,6 +249,7 @@ export function openSettings(state, { send }) {
       blindUp,
     ),
     locked ? el('p', { class: 'muted' }, !isHost ? '방장만 바꿀 수 있어요.' : state.tourney.active ? '토너먼트가 끝난 뒤에 바꿀 수 있어요.' : '이번 판이 끝난 뒤에 바꿀 수 있어요.') : null,
+    el('label', { class: 'table-music-setting' }, musicToggle, '배경음악'),
     el('div', { class: 'modal-actions' }, el('button', { type: 'button', class: 'btn ghost', onclick: () => close() }, '닫기'), locked ? null : el('button', { type: 'submit', class: 'btn primary' }, '저장')),
   );
   form.addEventListener('submit', async (e) => {

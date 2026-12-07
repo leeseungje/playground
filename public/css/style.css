@@ -102,13 +102,15 @@ input:focus { border-color: var(--gold); }
 /* ───────── 입장 화면 ───────── */
 .lobby {
   position: relative;
-  min-height: 100%;
+  height: 100dvh;
   display: grid;
-  place-items: center;
-  padding: 16px;
-  overflow: hidden;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: safe center;
+  padding: clamp(24px, 5vw, 72px);
+  overflow: auto;
   background:
-    radial-gradient(ellipse 70% 60% at 50% 45%, #1f6b47 0%, #134a31 45%, #0b2a1d 75%, var(--bg) 100%);
+    radial-gradient(ellipse at 20% 50%, #244b39, transparent 60%),
+    linear-gradient(135deg, #101e18, #090e0c 78%);
 }
 .lobby::before {
   content: '';
@@ -117,39 +119,60 @@ input:focus { border-color: var(--gold); }
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.08'/%3E%3C/svg%3E");
   pointer-events: none;
 }
-.lobby-deco { position: absolute; inset: 0; pointer-events: none; }
+.lobby-layout {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
+  align-items: center;
+  gap: clamp(32px, 6vw, 88px);
+  width: min(100%, 1000px);
+}
+.lobby-intro h1 {
+  margin: 0;
+  font-size: clamp(48px, 7vw, 94px);
+  line-height: 1.12;
+  font-weight: 900;
+  letter-spacing: -0.075em;
+}
+.lobby-intro h1 strong { color: #efcb85; }
+.lobby-intro p { margin: 14px 0 0; color: #bdcfc3; font-size: 15px; }
+.lobby-deco {
+  display: flex;
+  align-items: center;
+  padding: 24px 12px 22px;
+  min-height: 212px;
+  pointer-events: none;
+}
 .deco-card {
-  position: absolute;
-  width: 120px;
-  height: 168px;
+  position: relative;
+  flex: 0 0 clamp(72px, 8vw, 112px);
+  aspect-ratio: 5 / 7;
+  margin-right: -12px;
   border-radius: 12px;
   background: linear-gradient(160deg, #ffffff, #efece3);
   color: var(--card-black);
-  font: 900 44px/1 var(--serif);
+  font: 900 clamp(30px, 4vw, 44px)/1 var(--serif);
   padding: 14px;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
   display: flex;
   flex-direction: column;
   gap: 6px;
   opacity: 0.92;
-  animation: floaty 7s ease-in-out infinite;
+  transform: translateY(var(--offset, 0px)) rotate(var(--rotation));
 }
 .deco-card i { font-style: normal; font-size: 40px; }
 .deco-card.red { color: var(--card-red); }
-.deco-card.c1 { left: 9%; top: 14%; --r: -14deg; }
-.deco-card.c2 { left: 15%; bottom: 12%; --r: 10deg; animation-delay: -2s; }
-.deco-card.c3 { right: 12%; top: 12%; --r: 12deg; animation-delay: -4s; }
-.deco-card.c4 { right: 8%; bottom: 16%; --r: -8deg; animation-delay: -1s; }
-@keyframes floaty {
-  0%, 100% { transform: rotate(var(--r)) translateY(0); }
-  50% { transform: rotate(var(--r)) translateY(-14px); }
-}
+.deco-card.c1 { --rotation: -13deg; --offset: 12px; }
+.deco-card.c2 { --rotation: -4deg; }
+.deco-card.c3 { --rotation: 5deg; }
+.deco-card.c4 { --rotation: 14deg; --offset: 12px; }
 .lobby-card {
   position: relative;
-  width: min(420px, 100%);
+  width: 100%;
+  min-width: 0;
   padding: 32px 30px 26px;
   border-radius: 22px;
-  background: rgba(10, 18, 15, 0.82);
+  background: linear-gradient(160deg, #17271f, #101814);
   backdrop-filter: blur(10px);
   border: 1px solid rgba(241, 192, 75, 0.25);
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55);
@@ -157,6 +180,7 @@ input:focus { border-color: var(--gold); }
   flex-direction: column;
   gap: 14px;
 }
+.lobby-card h2 { margin: 0 0 8px; font-size: 23px; letter-spacing: -0.035em; }
 .brand { display: flex; gap: 16px; align-items: center; margin-bottom: 6px; }
 .brand h1 { margin: 0; font: 900 30px/1.1 var(--font); letter-spacing: -0.5px; }
 .brand p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
@@ -237,11 +261,11 @@ input:focus { border-color: var(--gold); }
   border-radius: 50%;
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='.12'/%3E%3C/svg%3E"),
-    radial-gradient(ellipse at 50% 40%, #2b8a5c 0%, #1d6d47 40%, #135236 75%, #0d3d27 100%);
+    radial-gradient(ellipse at 50% 35%, #28674f 0%, #194d39 55%, #102e25 100%);
   box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.55), inset 0 0 0 2px rgba(0, 0, 0, 0.35);
   overflow: hidden;
 }
-.felt-line { position: absolute; inset: 34px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.07); }
+.felt-line { position: absolute; inset: 34px; border-radius: 50%; border: 1px solid rgba(239, 203, 133, 0.34); }
 .felt-logo {
   position: absolute;
   left: 50%;
@@ -713,7 +737,7 @@ input:focus { border-color: var(--gold); }
 .mh-rank.r3, .mh-rank.r4, .mh-rank.r5 { color: #8fc1ff; }
 .mh-rank.r6, .mh-rank.r7, .mh-rank.r8 { color: var(--gold); text-shadow: 0 0 12px rgba(241, 192, 75, 0.5); }
 .act-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.turn-flag { font-weight: 900; color: var(--gold); font-size: 13px; letter-spacing: 1px; }
+.turn-flag { font-weight: 800; color: var(--gold); font-size: 13px; }
 .act-row { display: flex; gap: 10px; flex-wrap: wrap; }
 .act {
   min-width: 132px;
@@ -963,6 +987,10 @@ input:focus { border-color: var(--gold); }
   .toast { bottom: 170px; }
   .grid2 { grid-template-columns: 1fr; }
   .lobby-deco { display: none; }
+  .lobby-layout { max-width: 420px; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .lobby-intro h1 { font-size: clamp(38px, 10vw, 58px); }
+  .lobby-intro p { margin-top: 8px; font-size: 14px; }
+  .lobby-card { padding: 24px; }
 }
 
 /* 팟 안의 칩 더미는 flex 로 배치되므로 가운데 정렬 이동을 끈다 */
@@ -1040,7 +1068,9 @@ input:focus { border-color: var(--gold); }
 }
 @media (max-width: 760px) {
   .actions { height: 204px; }
-  .turn-flag { display: none; }
+  .actions.my-turn { position: relative; }
+  .actions.my-turn .my-hand { padding-right: 80px; }
+  .turn-flag { position: absolute; top: 10px; right: 12px; }
   .act { height: 48px; }
   .preset { height: 40px; }
   .step { width: 44px; height: 44px; }

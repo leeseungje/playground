@@ -3,8 +3,13 @@ import { storage } from './util.js';
 
 let ctx = null;
 let master = null;
+const holdemChipSamples = new Map();
 let muted = storage.get('muted', false);
 let volume = storage.get('volume', 0.7);
+let tableMusicEnabled = storage.get('tableMusic', true);
+let tableMusicActive = false;
+let tableMusicBuffer;
+let tableMusic;
 
 function ensure() {
   if (!ctx) {
@@ -18,7 +23,7 @@ function ensure() {
     comp.threshold.value = -12;
     master.connect(comp).connect(ctx.destination);
   }
-  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  if (ctx.state === 'suspended') ctx.resume().then(syncTableMusic).catch(() => {});
   return ctx;
 }
 
@@ -30,6 +35,58 @@ export function setMuted(v) {
   muted = !!v;
   storage.set('muted', muted);
   if (master) master.gain.value = muted ? 0 : volume;
+  syncTableMusic();
+}
+
+export const isTableMusicEnabled = () => tableMusicEnabled;
+
+export function setTableMusicEnabled(value) {
+  tableMusicEnabled = value;
+  storage.set('tableMusic', value);
+  syncTableMusic();
+}
+
+export function setTableMusicActive(value) {
+  tableMusicActive = value;
+  syncTableMusic();
+}
+
+function syncTableMusic() {
+  if (!tableMusicActive || !tableMusicEnabled || muted) {
+    if (tableMusic) {
+      const end = ctx.currentTime + 0.1;
+      const { source, gain } = tableMusic;
+      gain.gain.cancelScheduledValues(ctx.currentTime);
+      gain.gain.setTargetAtTime(0, ctx.currentTime, 0.022);
+      source.stop(end);
+      tableMusic = null;
+    }
+    return;
+  }
+  if (!ctx || ctx.state !== 'running' || tableMusic) return;
+  tableMusicBuffer ??= fetch('/audio/holdem-lounge.wav')
+    .then((response) => {
+      if (!response.ok) throw new Error('Table music unavailable');
+      return response.arrayBuffer();
+    })
+    .then((bytes) => ctx.decodeAudioData(bytes))
+    .catch(() => null);
+  void tableMusicBuffer.then((buffer) => {
+    if (!buffer || tableMusic || !tableMusicActive || !tableMusicEnabled || muted) return;
+    const source = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    source.buffer = buffer;
+    source.loop = true;
+    gain.gain.value = 0;
+    gain.gain.linearRampToValueAtTime(0.12, ctx.currentTime + 0.45);
+    source.connect(gain).connect(master);
+    source.onended = () => {
+      source.disconnect();
+      gain.disconnect();
+    };
+    tableMusic = { source, gain };
+    source.start();
+  });
 }
 
 let noiseBuf = null;
@@ -84,7 +141,46 @@ function clink(t, peak = 0.12) {
   swish(t, { from: 6000, to: 3000, dur: 0.03, peak: peak * 0.5 });
 }
 
+function playRecordedHoldemChips(t, count) {
+  const audio = ctx;
+  const piled = count >= 5;
+  const file = piled ? 'poker-chips-push.mp3' : 'poker-chips-clack.mp3';
+  if (!holdemChipSamples.has(file)) {
+    holdemChipSamples.set(file, fetch(`/audio/${file}`)
+      .then((response) => {
+        if (!response.ok) throw new Error('Poker chip audio unavailable');
+        return response.arrayBuffer();
+      })
+      .then((bytes) => audio.decodeAudioData(bytes))
+      .catch(() => {
+        holdemChipSamples.delete(file);
+        return null;
+      }));
+  }
+  void holdemChipSamples.get(file).then((buffer) => {
+    if (!buffer || muted || audio.state !== 'running' || audio.currentTime - t > 0.18) return;
+    const source = audio.createBufferSource();
+    const gain = audio.createGain();
+    source.buffer = buffer;
+    gain.gain.value = piled ? 0.70 : 0.64;
+    source.connect(gain).connect(master);
+    source.start(Math.max(audio.currentTime, t));
+  });
+}
+
 const SOUNDS = {
+  holdemDeal(t) {
+    swish(t, { from: 3200, to: 1650, dur: 0.075, peak: 0.17 });
+    swish(t + 0.058, { from: 1900, to: 700, dur: 0.034, peak: 0.14 });
+    tone(210, t + 0.065, { a: 0.002, peak: 0.08, dcy: 0.037 });
+  },
+  holdemFlip(t) {
+    swish(t, { from: 1900, to: 4300, dur: 0.046, peak: 0.15 });
+    swish(t + 0.034, { from: 3200, to: 1200, dur: 0.028, peak: 0.12 });
+  },
+  holdemChips(t, count = 3) {
+    playRecordedHoldemChips(t, count);
+  },
   deal(t) {
     swish(t, { from: 4200, to: 1200, dur: 0.09, peak: 0.22 });
   },

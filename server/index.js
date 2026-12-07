@@ -125,9 +125,10 @@ function attachGame(nsp, { makeRoom, handlers, dispose }) {
       if (rooms.size >= MAX_ROOMS) cleanupRooms(0);
       if (rooms.size >= MAX_ROOMS) return reply(cb, { error: '방이 너무 많아요. 잠시 뒤에 다시 시도해 주세요' });
       const code = newCode();
-      const room = makeRoom(code, broadcast);
+      const room = makeRoom(code, broadcast, msg);
       rooms.set(code, room);
       enter(room, msg, cb);
+      room.startPractice?.(msg.botCount);
     });
     on('join', (msg, cb) => {
       if (!isToken(msg.token)) return reply(cb, { error: '잘못된 요청이에요' });
@@ -170,7 +171,8 @@ function attachGame(nsp, { makeRoom, handlers, dispose }) {
 
 // 홀덤
 attachGame(io.of('/'), {
-  makeRoom: (code, onChange) => new Room(code, { onChange }),
+  makeRoom: (code, onChange, { practice, token }) =>
+    new Room(code, { onChange, practiceOwner: practice === true ? token : null }),
   dispose: (room) => {
     room.clearTurnTimer();
     room.clearFlowTimer();
@@ -239,7 +241,7 @@ attachGame(io.of('/hwatu'), {
 function cleanupRooms(idleMs = 10 * 60_000) {
   for (const { rooms, dispose } of games)
     for (const [code, room] of rooms) {
-      const someone = room.players.some((p) => p.connected);
+      const someone = room.players.some((p) => p.connected && !p.bot);
       if (!someone && Date.now() - room.lastActive >= idleMs) {
         dispose(room);
         rooms.delete(code);

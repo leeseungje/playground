@@ -71,7 +71,19 @@ function figure() {
 export function createDealer() {
   const bubbleText = el('span', { class: 'bubble-text' });
   const bubble = el('div', { class: 'dealer-bubble', role: 'status', 'aria-live': 'polite' }, bubbleText);
-  const avatar = el('div', { class: 'dealer-figure' }, figure());
+  const portrait = el('img', {
+    class: 'dealer-portrait',
+    src: '/img/holdem-dealer-woman.png',
+    alt: '',
+    onload: () => portrait.parentElement?.classList.add('has-portrait'),
+  });
+  const faces = el('img', {
+    src: '/img/holdem-dealer-expressions.png',
+    alt: '',
+    onload: () => faces.parentElement?.classList.add('ready'),
+  });
+  const expressions = el('div', { class: 'dealer-expressions', 'aria-hidden': 'true' }, faces);
+  const avatar = el('div', { class: 'dealer-figure' }, figure(), portrait, expressions, el('span', { class: 'dealer-name' }, '딜러'));
   const root = el('div', { class: 'dealer' }, avatar, bubble);
   let last = '';
   let talkTimer = null;

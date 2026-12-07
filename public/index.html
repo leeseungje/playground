@@ -4,46 +4,46 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0b1411" />
-    <title>사내 홀덤</title>
+    <title>홀덤</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>♠</text></svg>" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Playfair+Display:wght@700;900&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/css/style.css" />
+    <link rel="stylesheet" href="/css/holdem-polish.css" />
   </head>
   <body>
     <!-- 입장 화면 -->
     <section id="lobby" class="lobby">
-      <div class="lobby-deco" aria-hidden="true">
-        <span class="deco-card c1">A<i>♠</i></span>
-        <span class="deco-card c2 red">K<i>♥</i></span>
-        <span class="deco-card c3 red">Q<i>♦</i></span>
-        <span class="deco-card c4">J<i>♣</i></span>
-      </div>
-      <div class="lobby-card">
-        <div class="brand">
-          <span class="brand-mark">♠</span>
-          <div>
-            <h1>사내 홀덤</h1>
-            <p>가상 칩으로 즐기는 텍사스 홀덤 · NPC 딜러</p>
+      <div class="lobby-layout">
+        <div class="lobby-intro">
+          <div class="lobby-intro-copy">
+            <h1><strong>홀덤</strong></h1>
+            <p>동료와 가상 칩으로 즐기는 텍사스 홀덤</p>
           </div>
         </div>
-        <label class="field">
-          <span>닉네임</span>
-          <input id="nameInput" maxlength="12" placeholder="예: 승제" autocomplete="off" />
-        </label>
-        <button id="createBtn" class="btn primary big">새 테이블 만들기</button>
-        <div class="divider"><span>초대 코드로 입장</span></div>
-        <div class="join-row">
-          <input id="codeInput" maxlength="4" placeholder="ABCD" autocomplete="off" aria-label="초대 코드 4자리" />
-          <button id="joinBtn" class="btn">입장</button>
+        <div class="lobby-card">
+          <h2>테이블 입장</h2>
+          <label class="field">
+            <span>닉네임</span>
+            <input id="nameInput" maxlength="12" placeholder="예: 승제" autocomplete="off" />
+          </label>
+          <button id="createBtn" class="btn primary big">새 테이블 만들기</button>
+          <div class="practice-row">
+            <button id="practiceBtn" class="btn big">AI와 연습</button>
+            <select id="practiceOpponents" aria-label="연습 상대 수">
+              <option value="1">1명</option>
+              <option value="3">3명</option>
+            </select>
+          </div>
+          <div class="divider"><span>초대 코드로 입장</span></div>
+          <div class="join-row">
+            <input id="codeInput" maxlength="4" placeholder="ABCD" autocomplete="off" aria-label="초대 코드 4자리" />
+            <button id="joinBtn" class="btn">입장</button>
+          </div>
+          <p id="lobbyError" class="error" role="alert"></p>
+          <a class="game-switch" href="/race/">사내 경마장 <span aria-hidden="true">↗</span></a>
         </div>
-        <p id="lobbyError" class="error" role="alert"></p>
-        <ul class="lobby-points">
-          <li>내 패는 나만 보여요. 서버가 다른 사람에게 보내지 않아요.</li>
-          <li>같은 브라우저라도 탭마다 다른 플레이어가 돼요.</li>
-        </ul>
-        <a class="game-switch" href="/race/">🏇 사내 경마장으로 가기</a>
       </div>
     </section>
 

@@ -4,7 +4,7 @@ import { createTable } from './table.js';
 import { createActions } from './actions.js';
 import { createPanels, openSettings, celebrate, modal } from './panels.js';
 import { copyInvite, pagesInvite } from './invite.js';
-import { isMuted, setMuted, play } from './sound.js';
+import { isMuted, setMuted, setTableMusicActive, play } from './sound.js';
 
 // ───────── 플레이어 토큰 (탭마다 다른 플레이어, 새로고침하면 같은 자리) ─────────
 function makeToken() {
@@ -110,15 +110,19 @@ async function joinRoom(code, silent = false) {
   history.replaceState(null, '', `/?room=${res.code}`);
 }
 
-$('#createBtn').addEventListener('click', async () => {
-  if (!myName()) return lobbyError('닉네임을 입력해 주세요');
+async function createRoom(practice = false) {
+  const name = myName() || (practice ? '플레이어' : '');
+  if (!name) return lobbyError('닉네임을 입력해 주세요');
   lobbyError('');
   fresh = true;
-  const res = await send('create', { name: myName(), token });
+  const botCount = practice ? Number($('#practiceOpponents').value) : undefined;
+  const res = await send('create', { name, token, practice, botCount });
   if (res.error) return lobbyError(res.error);
   session.set('code', res.code);
   history.replaceState(null, '', `/?room=${res.code}`);
-});
+}
+$('#createBtn').addEventListener('click', () => createRoom());
+$('#practiceBtn').addEventListener('click', () => createRoom(true));
 $('#joinBtn').addEventListener('click', () => {
   const code = $('#codeInput').value.trim().toUpperCase();
   if (!myName()) return lobbyError('닉네임을 입력해 주세요');
@@ -131,6 +135,7 @@ $('#codeInput').addEventListener('keydown', (e) => e.key === 'Enter' && $('#join
 $('#nameInput').addEventListener('keydown', (e) => e.key === 'Enter' && ($('#codeInput').value.trim() ? $('#joinBtn') : $('#createBtn')).click());
 
 function showLobby() {
+  setTableMusicActive(false);
   state = null;
   $('#kickBar').classList.add('hidden');
   $('#lobby').classList.remove('hidden');
@@ -138,6 +143,7 @@ function showLobby() {
 }
 function showGame() {
   if (!$('#game').classList.contains('hidden')) return;
+  setTableMusicActive(true);
   $('#lobby').classList.add('hidden');
   $('#game').classList.remove('hidden');
   requestAnimationFrame(() => table.fit());
@@ -152,7 +158,8 @@ function inviteUrl() {
 
 function renderTop() {
   const s = state;
-  $('#roomCode').textContent = s.code;
+  $('#roomCode').textContent = s.practice ? 'AI 연습' : s.code;
+  $('#copyBtn').classList.toggle('hidden', s.practice);
   const isHost = s.hostId === s.me;
   const live = s.hand && s.hand.street !== 'done';
   const [sb, bb] = s.blinds;
