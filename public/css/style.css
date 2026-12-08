@@ -851,6 +851,9 @@ input:focus { border-color: var(--gold); }
 .chat-name { font-size: 12px; color: var(--muted); }
 .chat-text { background: rgba(255, 255, 255, 0.06); padding: 6px 10px; border-radius: 10px; margin-top: 2px; word-break: break-word; line-height: 1.4; }
 .chat-list li.mine .chat-text { background: rgba(79, 143, 232, 0.22); }
+  .chat-message-reactions { display: flex; gap: 4px; margin-top: 4px; }
+  .chat-message-reaction { border: 1px solid var(--line); border-radius: 999px; background: rgba(255,255,255,.04); color: var(--text); padding: 2px 7px; font-size: 12px; cursor: pointer; }
+  .chat-message-reaction.selected { border-color: var(--gold); background: rgba(223,188,128,.18); }
 .emoji-row { display: flex; gap: 2px; padding: 6px 10px; border-top: 1px solid var(--line); justify-content: space-between; }
 .emoji-btn { font-size: 22px; background: none; border: 0; cursor: pointer; border-radius: 8px; padding: 4px; transition: transform 0.12s; }
 .emoji-btn:hover { transform: scale(1.25); background: rgba(255, 255, 255, 0.06); }

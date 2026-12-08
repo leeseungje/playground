@@ -71,11 +71,14 @@ export function createPanels(root, { send }) {
   select('chat');
 
   let lastChatId = null; // null: 아직 처음 상태를 받지 않음 (입장 전 대화는 안 읽음으로 세지 않음)
+  let chatSig = '';
   let emojiSig = '';
   function renderChat() {
     const items = state.chat;
     const newest = items.at(-1)?.id ?? 0;
-    if (newest !== lastChatId) {
+    const nextChatSig = JSON.stringify(items.map((m) => [m.id, m.reactions]));
+    if (nextChatSig !== chatSig) {
+      chatSig = nextChatSig;
       const atBottom = chatList.scrollHeight - chatList.scrollTop - chatList.clientHeight < 40;
       chatList.replaceChildren(
         ...items.map((m) =>
@@ -83,12 +86,25 @@ export function createPanels(root, { send }) {
             'li',
             { class: m.pid === state.me ? 'mine' : '' },
             el('span', { class: 'chat-avatar', style: { '--hue': hueOf(m.name) } }, initial(m.name)),
-            el('div', {}, el('div', { class: 'chat-name' }, m.name), el('div', { class: 'chat-text' }, m.text)),
+            el('div', {},
+              el('div', { class: 'chat-name' }, m.name),
+              el('div', { class: 'chat-text' }, m.text),
+              el('div', { class: 'chat-message-reactions' },
+                ...['👍', '👏', '😂'].map((emoji) => {
+                  const users = m.reactions?.[emoji] ?? [];
+                  return el('button', {
+                    class: `chat-message-reaction${users.includes(state.me) ? ' selected' : ''}`,
+                    'aria-label': `${emoji} 반응 ${users.length}개`,
+                    onclick: async () => { const r = await send('chatReact', { id: m.id, emoji }); if (r.error) toast(r.error, 'error'); },
+                  }, `${emoji}${users.length ? ` ${users.length}` : ''}`);
+                }),
+              ),
+            ),
           ),
         ),
       );
       if (atBottom || items.at(-1)?.pid === state.me) chatList.scrollTop = chatList.scrollHeight;
-      if (tab !== 'chat' && lastChatId !== null) {
+      if (newest !== lastChatId && tab !== 'chat' && lastChatId !== null) {
         unread += items.filter((m) => m.id > lastChatId && m.pid !== state.me).length;
         tabBtns.get('chat').querySelector('.badge').textContent = unread ? String(unread) : '';
       }
@@ -246,6 +262,7 @@ export function openSettings(state, { send }) {
       field('시작 칩', 'startChips', s.startChips, lim.startChips),
       field('빅블라인드', 'bigBlind', s.bigBlind, lim.bigBlind, `스몰블라인드는 자동으로 절반이에요`),
       field('차례 제한 시간 (초)', 'turnSec', s.turnSec, lim.turnSec),
+      field('리바이 횟수 (0은 무제한)', 'rebuyLimit', s.rebuyLimit, lim.rebuyLimit),
       blindUp,
     ),
     locked ? el('p', { class: 'muted' }, !isHost ? '방장만 바꿀 수 있어요.' : state.tourney.active ? '토너먼트가 끝난 뒤에 바꿀 수 있어요.' : '이번 판이 끝난 뒤에 바꿀 수 있어요.') : null,

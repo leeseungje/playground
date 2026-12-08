@@ -184,6 +184,7 @@ attachGame(io.of('/'), {
     action: (room, pid, msg) => room.act(pid, String(msg.type), msg.amount),
     settings: (room, pid, msg) => room.updateSettings(pid, msg),
     chat: (room, pid, msg) => room.sendChat(pid, msg.text),
+    chatReact: (room, pid, msg) => room.reactToChat(pid, Number(msg.id), msg.emoji),
     react: (room, pid, msg) => room.react(pid, msg.emoji),
     voteKick: (room, pid, msg) => room.voteKick(pid, typeof msg.target === 'string' ? msg.target : ''),
   },

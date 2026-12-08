@@ -8,6 +8,7 @@ export const DEFAULTS = {
   bigBlind: 20,
   turnSec: 30, // 자기 차례 제한 시간
   mode: 'cash', // cash: 칩 다시 받기 가능 / tournament: 블라인드가 오르고 마지막 1명이 우승
+  rebuyLimit: 0,
   blindUpHands: 8, // 토너먼트에서 몇 판마다 블라인드가 오르는지 (0이면 오르지 않음: 시작 칩을 다 쓰면 탈락만)
   awayTurnMs: 5_000, // 접속이 끊긴 사람 차례
   streetPauseMs: 900, // 스트리트 사이 잠깐 멈춤 (칩 모으는 연출 시간)
@@ -22,6 +23,7 @@ export const SETTING_LIMITS = {
   bigBlind: [2, 100_000],
   turnSec: [10, 120],
   blindUpHands: [0, 50], // 0 = 상승 없음, 그 외에는 2판 이상
+  rebuyLimit: [0, 20],
 };
 
 /** 토너먼트 블라인드 단계 (빅블라인드 20 기준, 시작 빅블라인드에 맞춰 배율 적용) */
@@ -56,6 +58,7 @@ export class Room {
       turnSec: this.opt.turnSec,
       mode: this.opt.mode,
       blindUpHands: this.opt.blindUpHands,
+      rebuyLimit: this.opt.rebuyLimit,
     };
     this.blinds = [Math.floor(this.settings.bigBlind / 2), this.settings.bigBlind];
     this.onChange = onChange;
@@ -419,6 +422,7 @@ export class Room {
     const p = this.player(playerId);
     if (!p) return { error: '플레이어를 찾을 수 없어요' };
     if (this.settings.mode === 'tournament') return { error: '토너먼트에서는 칩을 다시 받을 수 없어요' };
+    if (this.settings.rebuyLimit > 0 && p.rebuys >= this.settings.rebuyLimit) return { error: '리바이 횟수 제한에 도달했어요' };
     if (p.chips > 0) return { error: '칩이 남아 있을 때는 다시 받을 수 없어요' };
     const seat = this.seatOf(playerId);
     if (seat && this.handLive()) return { error: '이번 판이 끝난 뒤에 받을 수 있어요' };
@@ -458,6 +462,22 @@ export class Room {
     this.lastChatAt.set(playerId, now);
     this.reactions.push({ id: ++this.seq, pid: p.id, emoji, at: now });
     if (this.reactions.length > 20) this.reactions.shift();
+    this.changed();
+    return {};
+  }
+
+  reactToChat(playerId, chatId, emoji) {
+    const p = this.player(playerId);
+    if (!p) return { error: '플레이어를 찾을 수 없어요' };
+    if (!REACTIONS.includes(emoji)) return { error: '쓸 수 없는 이모지예요' };
+    const message = this.chat.find((item) => item.id === chatId);
+    if (!message) return { error: '채팅 메시지를 찾을 수 없어요' };
+    message.reactions ??= {};
+    message.reactions[emoji] ??= [];
+    const users = message.reactions[emoji];
+    const index = users.indexOf(playerId);
+    if (index < 0) users.push(playerId);
+    else users.splice(index, 1);
     this.changed();
     return {};
   }
@@ -1187,7 +1207,7 @@ export class Room {
         msLeft: Math.max(0, v.endsAt - now),
       })),
       practice: !!this.practiceOwner,
-      canRebuy: !!me && this.settings.mode === 'cash' && me.chips === 0 && !(mySeat && h.street !== 'done'),
+      canRebuy: !!me && this.settings.mode === 'cash' && me.chips === 0 && !(mySeat && h.street !== 'done') && (!this.settings.rebuyLimit || me.rebuys < this.settings.rebuyLimit),
     };
   }
 }

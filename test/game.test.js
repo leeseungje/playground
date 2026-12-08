@@ -297,6 +297,16 @@ test('방 설정: 방장만, 판 사이에만, 범위 검사, 첫 판 전이면 
   assert.ok(room.updateSettings(ps[0].id, { bigBlind: 20 }).error, '판 도중 변경 불가');
 });
 
+test('자유 게임 리바이 횟수 제한을 방 설정에 따라 적용', () => {
+  const { room, ps } = setup(2);
+  assert.equal(room.updateSettings(ps[0].id, { rebuyLimit: 1 }).error, undefined);
+  ps[1].chips = 0;
+  assert.equal(room.rebuy(ps[1].id).error, undefined);
+  assert.equal(ps[1].rebuys, 1);
+  ps[1].chips = 0;
+  assert.ok(room.rebuy(ps[1].id).error);
+});
+
 test('토너먼트: 블라인드가 오르고, 리바이 불가, 마지막 1명이 우승하며 순위가 매겨짐', () => {
   const clock = fakeClock();
   const room = new Room('T', { schedule: clock.schedule });
@@ -359,6 +369,12 @@ test('채팅·이모지: 정리·길이 제한·도배 방지', () => {
   t += 700;
   assert.ok(room.react(a.id, '💩').error);
   assert.equal(room.react(a.id, '🔥').error, undefined);
+  const messageId = room.chat.at(-1).id;
+  assert.equal(room.reactToChat(a.id, messageId, '👍').error, undefined);
+  assert.deepEqual(room.chat.at(-1).reactions['👍'], [a.id]);
+  assert.equal(room.reactToChat(a.id, messageId, '👍').error, undefined);
+  assert.deepEqual(room.chat.at(-1).reactions['👍'], []);
+  assert.ok(room.reactToChat(a.id, -1, '👍').error);
   assert.ok(room.sendChat(a.id, '   ').error);
 });
 
