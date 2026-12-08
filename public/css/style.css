@@ -136,6 +136,11 @@ input:focus { border-color: var(--gold); }
 }
 .lobby-intro h1 strong { color: #efcb85; }
 .lobby-intro p { margin: 14px 0 0; color: #bdcfc3; font-size: 15px; }
+.release-notes { margin-top: 34px; max-width: 440px; padding: 18px 20px; border: 1px solid rgba(241, 192, 75, 0.2); border-radius: 16px; background: rgba(16, 24, 20, 0.72); color: #dce6df; }
+.release-notes-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.release-notes h2 { margin: 0; color: #efcb85; font-size: 15px; }
+.release-notes-head span { color: var(--muted); font-size: 11px; }
+.release-notes ul { margin: 12px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.75; }
 .lobby-deco {
   display: flex;
   align-items: center;
@@ -993,6 +998,7 @@ input:focus { border-color: var(--gold); }
   .lobby-layout { max-width: 420px; grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .lobby-intro h1 { font-size: clamp(38px, 10vw, 58px); }
   .lobby-intro p { margin-top: 8px; font-size: 14px; }
+  .release-notes { margin: 20px auto 0; text-align: left; }
   .lobby-card { padding: 24px; }
 }
 
