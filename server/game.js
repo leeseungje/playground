@@ -422,7 +422,7 @@ export class Room {
     const p = this.player(playerId);
     if (!p) return { error: '플레이어를 찾을 수 없어요' };
     if (this.settings.mode === 'tournament') return { error: '토너먼트에서는 칩을 다시 받을 수 없어요' };
-    if (this.settings.rebuyLimit > 0 && p.rebuys >= this.settings.rebuyLimit) return { error: '리바이 횟수 제한에 도달했어요' };
+    if (this.settings.rebuyLimit > 0 && p.rebuys >= this.settings.rebuyLimit) return { error: '부활 횟수 제한에 도달했어요' };
     if (p.chips > 0) return { error: '칩이 남아 있을 때는 다시 받을 수 없어요' };
     const seat = this.seatOf(playerId);
     if (seat && this.handLive()) return { error: '이번 판이 끝난 뒤에 받을 수 있어요' };

@@ -262,7 +262,7 @@ export function openSettings(state, { send }) {
       field('시작 칩', 'startChips', s.startChips, lim.startChips),
       field('빅블라인드', 'bigBlind', s.bigBlind, lim.bigBlind, `스몰블라인드는 자동으로 절반이에요`),
       field('차례 제한 시간 (초)', 'turnSec', s.turnSec, lim.turnSec),
-      field('리바이 횟수 (0은 무제한)', 'rebuyLimit', s.rebuyLimit, lim.rebuyLimit),
+      field('부활 횟수 (0은 무제한)', 'rebuyLimit', s.rebuyLimit, lim.rebuyLimit),
       blindUp,
     ),
     locked ? el('p', { class: 'muted' }, !isHost ? '방장만 바꿀 수 있어요.' : state.tourney.active ? '토너먼트가 끝난 뒤에 바꿀 수 있어요.' : '이번 판이 끝난 뒤에 바꿀 수 있어요.') : null,
