@@ -1,6 +1,6 @@
 {
   "name": "playground",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "private": true,
   "description": "사내망에서 동료들과 즐기는 게임 모음 (홀덤·경마·라이어 찾기, 가상 칩)",
   "type": "module",

@@ -9,6 +9,7 @@ import { Room } from './game.js';
 import { RaceRoom } from './race.js';
 import { LiarRoom } from './liar.js';
 import { HwatuRoom } from './hwatu.js';
+import { LimitlineRoom } from './limitline.js';
 
 const PORT = Number(process.env.PORT) || 7777;
 const MAX_ROOMS = 200;
@@ -31,7 +32,7 @@ const server = http.createServer(async (req, res) => {
     const urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     const shared = urlPath.startsWith('/shared/');
     const baseDir = shared ? SHARED_DIR : PUBLIC_DIR;
-    if (urlPath === '/race' || urlPath === '/liar' || urlPath === '/hwatu') {
+    if (urlPath === '/race' || urlPath === '/liar' || urlPath === '/hwatu' || urlPath === '/limitline') {
       const q = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
       res.writeHead(301, { location: `${urlPath}/${q}` }).end();
       return;
@@ -171,11 +172,17 @@ function attachGame(nsp, { makeRoom, handlers, dispose }) {
 
 // 홀덤
 attachGame(io.of('/'), {
-  makeRoom: (code, onChange, { practice, token }) =>
-    new Room(code, { onChange, practiceOwner: practice === true ? token : null }),
+  makeRoom: (code, onChange, { practice, token, roomTitle }) =>
+    new Room(code, {
+      onChange,
+      practiceOwner: practice === true ? token : null,
+      roomTitle: practice === true ? 'AI 연습' : roomTitle,
+    }),
   dispose: (room) => {
     room.clearTurnTimer();
     room.clearFlowTimer();
+    room.clearGoblin();
+    room.clearLoanTimers();
   },
   handlers: {
     start: (room, pid) => room.start(pid),
@@ -187,6 +194,9 @@ attachGame(io.of('/'), {
     chatReact: (room, pid, msg) => room.reactToChat(pid, Number(msg.id), msg.emoji),
     react: (room, pid, msg) => room.react(pid, msg.emoji),
     voteKick: (room, pid, msg) => room.voteKick(pid, typeof msg.target === 'string' ? msg.target : ''),
+    claimGoblin: (room, pid, msg) => room.claimGoblin(pid, String(msg.id ?? '')),
+    requestLoan: (room, pid, msg) => room.requestLoan(pid, String(msg.target ?? ''), msg.amount),
+    respondLoan: (room, pid, msg) => room.respondLoan(pid, String(msg.id ?? ''), msg.approve === true),
   },
 });
 
@@ -234,6 +244,19 @@ attachGame(io.of('/hwatu'), {
     play: (room, pid, msg) => room.play(pid, msg),
     choose: (room, pid, msg) => room.choose(pid, msg),
     goStop: (room, pid, msg) => room.goStop(pid, msg),
+    chat: (room, pid, msg) => room.sendChat(pid, msg.text),
+  },
+});
+
+// 힛스테이: 목표 숫자에 맞춰 HIT / STAY를 선택하는 숫자 칩 게임
+attachGame(io.of('/limitline'), {
+  makeRoom: (code, onChange, { practice, token }) => new LimitlineRoom(code, { onChange, practiceOwner: practice === true ? token : null }),
+  dispose: (room) => room.clearTurnTimer(),
+  handlers: {
+    start: (room, pid) => room.start(pid),
+    reveal: (room, pid, msg) => room.reveal(pid, Number(msg.index)),
+    bet: (room, pid, msg) => room.bet(pid, String(msg.action), Number(msg.raiseTo)),
+    play: (room, pid, msg) => room.play(pid, msg.move),
     chat: (room, pid, msg) => room.sendChat(pid, msg.text),
   },
 });

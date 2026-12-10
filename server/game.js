@@ -48,8 +48,9 @@ const clampInt = (v, [lo, hi]) => Math.min(hi, Math.max(lo, Math.round(Number(v)
  * 카드 정보는 viewFor() 에서만 밖으로 나가며, 다른 사람의 홀카드는 공개 전까지 절대 포함하지 않는다.
  */
 export class Room {
-  constructor(code, { onChange = () => {}, schedule, now = () => Date.now(), options = {}, practiceOwner = null } = {}) {
+  constructor(code, { onChange = () => {}, schedule, now = () => Date.now(), options = {}, practiceOwner = null, roomTitle = '' } = {}) {
     this.code = code;
+    this.roomTitle = String(roomTitle).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 32) || '자유 게임';
     this.practiceOwner = practiceOwner;
     this.opt = { ...DEFAULTS, ...options };
     this.settings = {
@@ -92,6 +93,12 @@ export class Room {
     this.seq = 0;
     this.history = [];
     this.lastChatAt = new Map();
+    this.goblin = null;
+    this.goblinSpawnCancel = null;
+    this.goblinExpireCancel = null;
+    this.loanRequests = new Map();
+    this.loanRequestTimers = new Map();
+    this.loans = new Map(); // borrower token -> { lenderToken, lenderName, principal, due }
   }
 
   // ───────── 공통 ─────────
@@ -143,13 +150,142 @@ export class Room {
     return !!this.hand && this.hand.street !== 'done';
   }
 
+  clearGoblin() {
+    this.goblinSpawnCancel?.();
+    this.goblinExpireCancel?.();
+    this.goblinSpawnCancel = null;
+    this.goblinExpireCancel = null;
+    this.goblin = null;
+  }
+
+  scheduleGoblin(hand) {
+    if (this.goblin && this.now() < this.goblin.expiresAt) return;
+    this.clearGoblin();
+    if (Math.random() >= 0.01) return;
+    this.goblinSpawnCancel = this.schedule(() => {
+      this.goblinSpawnCancel = null;
+      if (this.hand !== hand || hand.street === 'done') return;
+      const id = newId();
+      const pot = hand.seats.reduce((sum, seat) => sum + seat.total, 0);
+      const treasure = randomInt(0, Math.floor(pot * 0.5) + 1);
+      this.goblin = { id, remaining: treasure, expiresAt: this.now() + 180_000 };
+      this.emit('goblinAppear', { id });
+      this.changed();
+      this.goblinExpireCancel = this.schedule(() => {
+        if (this.goblin?.id !== id) return;
+        this.goblin = null;
+        this.goblinExpireCancel = null;
+        this.emit('goblinEscape', { id });
+        this.changed();
+      }, 180_000);
+    }, randomInt(1_500, 12_000));
+  }
+
+  claimGoblin(playerId, eventId) {
+    const player = this.player(playerId);
+    if (!player || !player.connected || player.leaving || player.spectator) return { error: '보물 고블린을 잡을 수 없어요' };
+    if (!this.goblin || this.goblin.id !== eventId || this.now() >= this.goblin.expiresAt) return { error: '보물 고블린이 이미 달아났어요' };
+    if (this.goblin.remaining <= 0) {
+      this.goblinExpireCancel?.();
+      this.goblin = null;
+      this.goblinExpireCancel = null;
+      this.emit('goblinEscape', { id: eventId, exhausted: true });
+      this.changed();
+      return { ok: true, amount: 0, remaining: 0, exhausted: true };
+    }
+    // 한 번의 클릭으로 전부 가져가지 않도록 현재 자루의 15~35%만 지급한다.
+    const amount = Math.min(this.goblin.remaining, Math.max(1, Math.floor(this.goblin.remaining * randomInt(15, 36) / 100)));
+    this.goblin.remaining -= amount;
+    const remaining = this.goblin.remaining;
+    const exhausted = remaining === 0;
+    if (exhausted) {
+      this.goblinExpireCancel?.();
+      this.goblin = null;
+      this.goblinExpireCancel = null;
+      this.emit('goblinEscape', { id: eventId, exhausted: true });
+    }
+    const deferred = amount > 0 && this.handLive() && !!this.seatOf(playerId);
+    if (deferred) player.pendingChips = (player.pendingChips ?? 0) + amount;
+    else player.chips += amount;
+    this.say(`${player.name}님이 보물 고블린에게서 ${amount.toLocaleString('ko-KR')}칩을 챙겼어요!${deferred ? ' 다음 판부터 쓸 수 있어요.' : ''}${exhausted ? ' 보물이 바닥났어요!' : ` 자루에 ${remaining.toLocaleString('ko-KR')}칩이 더 남았어요!`}`);
+    this.emit('goblinClaim', { pid: playerId, amount, deferred, remaining, exhausted });
+    this.changed();
+    return { ok: true, amount, deferred, remaining, exhausted };
+  }
+
+  canBorrow(player) {
+    return !!player && player.connected && !player.leaving && !player.spectator && this.settings.mode === 'cash' &&
+      this.settings.rebuyLimit > 0 && player.rebuys >= this.settings.rebuyLimit && player.chips === 0 &&
+      !this.handLive() && !this.loans.has(player.token) &&
+      ![...this.loanRequests.values()].some((request) => request.borrowerToken === player.token);
+  }
+
+  requestLoan(borrowerId, lenderId, amount) {
+    const borrower = this.player(borrowerId);
+    const lender = this.player(lenderId);
+    if (!this.canBorrow(borrower)) return { error: '충전을 더 받을 수 없는 상태에서만 외상을 요청할 수 있어요' };
+    if (!lender || lender.id === borrower.id || !lender.connected || lender.leaving) return { error: '외상해 줄 사람을 찾을 수 없어요' };
+    const chips = Math.floor(Number(amount));
+    if (!Number.isFinite(chips) || chips < this.settings.bigBlind || chips > this.settings.startChips || chips > lender.chips) {
+      return { error: `요청액은 ${this.settings.bigBlind}칩 이상, 시작 칩 이하이며 상대 보유 칩을 넘을 수 없어요` };
+    }
+    const id = newId();
+    const request = { id, borrowerToken: borrower.token, borrowerName: borrower.name, lenderToken: lender.token, lenderName: lender.name, amount: chips, expiresAt: this.now() + 60_000 };
+    this.loanRequests.set(id, request);
+    this.loanRequestTimers.set(id, this.schedule(() => {
+      this.loanRequestTimers.delete(id);
+      if (this.loanRequests.delete(id)) {
+        this.say(`${borrower.name}님의 외상 요청이 시간 초과로 만료됐어요.`);
+        this.changed();
+      }
+    }, 60_000));
+    this.say(`${borrower.name}님이 ${lender.name}님에게 ${chips.toLocaleString('ko-KR')}칩 외상을 요청했어요.`);
+    this.changed();
+    return { ok: true };
+  }
+
+  respondLoan(lenderId, requestId, approve) {
+    const lender = this.player(lenderId);
+    const request = this.loanRequests.get(requestId);
+    if (!lender || !request || request.lenderToken !== lender.token) return { error: '유효한 외상 요청이 없어요' };
+    if (this.now() >= request.expiresAt) return { error: '외상 요청 시간이 끝났어요' };
+    if (!approve) {
+      this.loanRequests.delete(requestId);
+      this.loanRequestTimers.get(requestId)?.();
+      this.loanRequestTimers.delete(requestId);
+      this.say(`${lender.name}님이 ${request.borrowerName}님의 외상 요청을 거절했어요.`);
+      this.changed();
+      return { ok: true };
+    }
+    if (this.handLive()) return { error: '판이 끝난 뒤 외상을 승인할 수 있어요' };
+    const borrower = this.players.find((p) => p.token === request.borrowerToken);
+    if (!this.canBorrow(borrower)) return { error: '요청한 플레이어의 상태가 바뀌었어요' };
+    if (lender.chips < request.amount) return { error: '현재 보유 칩이 요청액보다 적어요' };
+    this.loanRequests.delete(requestId);
+    this.loanRequestTimers.get(requestId)?.();
+    this.loanRequestTimers.delete(requestId);
+    lender.chips -= request.amount;
+    borrower.chips += request.amount;
+    const due = Math.ceil(request.amount * 1.1);
+    this.loans.set(borrower.token, { lenderToken: lender.token, lenderName: lender.name, principal: request.amount, due });
+    this.say(`${lender.name}님이 ${borrower.name}님에게 ${request.amount.toLocaleString('ko-KR')}칩을 빌려줬어요. 원리금 ${due.toLocaleString('ko-KR')}칩은 승리금에서 나눠 갚아요.`);
+    this.emit('loan', { borrowerId: borrower.id, lenderId: lender.id, amount: request.amount, due });
+    this.changed();
+    return { ok: true, due };
+  }
+
+  clearLoanTimers() {
+    for (const cancel of this.loanRequestTimers.values()) cancel?.();
+    this.loanRequestTimers.clear();
+    this.loanRequests.clear();
+  }
+
   // ───────── 입장·퇴장 ─────────
 
   join({ token, name, socketId, bot = false }) {
     if (this.practiceOwner && !bot && token !== this.practiceOwner) {
       return { error: '혼자 연습하는 테이블이에요' };
     }
-    if (this.banned?.has(token)) return { error: '투표로 내보내진 방이라 다시 들어갈 수 없어요' };
     let p = this.players.find((x) => x.token === token);
     if (p) {
       const wasAway = !p.connected;
@@ -191,6 +327,7 @@ export class Room {
       token,
       name: finalName,
       chips: lateToTourney ? 0 : back ? back.chips : this.settings.startChips,
+      pendingChips: back?.pendingChips ?? 0,
       bought: lateToTourney ? back?.bought ?? 0 : back ? back.bought : this.settings.startChips,
       connected: true,
       socketId,
@@ -221,7 +358,7 @@ export class Room {
   }
 
   stash(p) {
-    this.departed.set(p.token, { chips: p.chips, bought: p.bought, rebuys: p.rebuys, stats: p.stats, place: p.place });
+    this.departed.set(p.token, { chips: p.chips, pendingChips: p.pendingChips ?? 0, bought: p.bought, rebuys: p.rebuys, stats: p.stats, place: p.place });
   }
 
 /** 끊긴 사람은 잠깐(새로고침 등) 기다렸다가 돌아오지 않으면 자리에서 뺀다 */
@@ -368,16 +505,13 @@ export class Room {
     return { ok: true, voted: true };
   }
 
-  /** 투표로 내보낸다. 같은 탭(토큰)으로는 다시 들어오지 못한다 */
+  /** 투표로 내보낸다. 같은 초대 코드로 재입장할 수 있다. */
   kick(targetId) {
     const t = this.player(targetId);
     if (!t) return { error: '그런 사람이 없어요' };
     const socketId = t.socketId;
     this.endKickVote(targetId);
-    this.banned ??= new Set();
-    this.banned.add(t.token);
     this.leave(targetId);
-    this.departed.delete(t.token);
     this.say(`투표로 ${t.name}님을 내보냈어요.`);
     this.emit('kick', { pid: targetId });
     this.changed();
@@ -659,6 +793,7 @@ export class Room {
         folded: false,
         allIn: false,
         acted: false,
+        actedAtBet: 0,
         lastAction: null,
       })),
       buttonIdx,
@@ -674,6 +809,7 @@ export class Room {
       results: null,
     };
     this.hand = h;
+    this.scheduleGoblin(h);
 
     this.commit(h.seats[sbIdx], Math.min(smallBlind, h.seats[sbIdx].p.chips));
     h.seats[sbIdx].lastAction = `SB ${h.seats[sbIdx].bet}`;
@@ -796,7 +932,10 @@ export class Room {
     const maxTo = seat.bet + chips;
     // 상대가 모두 올인이면 더 걸어도 받을 사람이 없으므로 레이즈를 막는다
     const opponentCanAct = h.seats.some((s) => s !== seat && !s.folded && !s.allIn);
-    const canRaise = !seat.acted && chips > toCall && opponentCanAct;
+    // 짧은 올인은 단독으로 레이즈 권한을 열지 않는다. 여러 번의 짧은 올인으로
+    // 마지막 행동 이후 최소 레이즈 폭만큼 베팅이 늘어난 경우에는 다시 레이즈할 수 있다.
+    const raiseRightsReopened = seat.acted && h.currentBet - seat.actedAtBet >= h.minRaise;
+    const canRaise = (!seat.acted || raiseRightsReopened) && chips > toCall && opponentCanAct;
     const minTo = Math.min(h.currentBet + h.minRaise, maxTo);
     return {
       toCall: Math.min(toCall, chips),
@@ -886,6 +1025,7 @@ export class Room {
         return { error: '알 수 없는 행동이에요' };
     }
     seat.acted = true;
+    seat.actedAtBet = h.currentBet;
     this.emit('action', { pid: seat.id, action: evAction, amount: evAmount });
     this.proceed(before + 1);
     return {};
@@ -1059,6 +1199,12 @@ export class Room {
     h.street = 'done';
     h.toActIdx = -1;
     for (const s of h.seats) s.bet = 0;
+    for (const p of this.players) {
+      if (p.pendingChips > 0) {
+        p.chips += p.pendingChips;
+        p.pendingChips = 0;
+      }
+    }
 
     // 통계
     const r = h.results;
@@ -1068,6 +1214,27 @@ export class Room {
       if (!p) continue;
       p.stats.wins++;
       p.stats.biggestPot = Math.max(p.stats.biggestPot, amt);
+    }
+    for (const p of this.players) {
+      const loan = this.loans.get(p.token);
+      const won = r.payouts[p.id] ?? 0;
+      if (!loan || won <= 0) continue;
+      const payment = Math.min(loan.due, p.chips, Math.max(1, Math.floor(won * 0.25)));
+      if (!payment) continue;
+      p.chips -= payment;
+      loan.due -= payment;
+      const lender = this.players.find((x) => x.token === loan.lenderToken);
+      if (lender) lender.chips += payment;
+      else {
+        const account = this.departed.get(loan.lenderToken);
+        if (account) account.chips += payment;
+      }
+      this.say(`${p.name}님이 승리금에서 외상 ${payment.toLocaleString('ko-KR')}칩을 갚았어요. 남은 원리금 ${loan.due.toLocaleString('ko-KR')}칩.`);
+      this.emit('loanRepay', { pid: p.id, lenderId: lender?.id ?? null, amount: payment, remaining: loan.due });
+      if (loan.due <= 0) {
+        this.loans.delete(p.token);
+        this.say(`${p.name}님의 외상 상환이 끝났어요.`);
+      }
     }
     this.emit('win', { payouts: r.payouts, returns: r.returns ?? {}, kind: r.type });
 
@@ -1170,6 +1337,8 @@ export class Room {
 
     return {
       code: this.code,
+      roomTitle: this.roomTitle,
+      goblin: this.goblin && this.now() < this.goblin.expiresAt ? { ...this.goblin } : null,
       me: playerId,
       hostId: this.hostId,
       running: this.running,
@@ -1208,6 +1377,11 @@ export class Room {
       })),
       practice: !!this.practiceOwner,
       canRebuy: !!me && this.settings.mode === 'cash' && me.chips === 0 && !(mySeat && h.street !== 'done') && (!this.settings.rebuyLimit || me.rebuys < this.settings.rebuyLimit),
+      canRequestLoan: this.canBorrow(me),
+      loanOptions: this.canBorrow(me) ? this.players.filter((p) => p.id !== playerId && p.connected && !p.leaving && p.chips >= this.settings.bigBlind).map(({ id, name, chips }) => ({ id, name, chips })) : [],
+      outgoingLoanRequest: [...this.loanRequests.values()].find((request) => request.borrowerToken === me?.token) ?? null,
+      incomingLoanRequests: [...this.loanRequests.values()].filter((request) => request.lenderToken === me?.token),
+      myLoan: this.loans.get(me?.token) ?? null,
     };
   }
 }

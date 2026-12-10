@@ -87,7 +87,7 @@ function seatPoints(n, L) {
 
 const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 
-export function createTable(rootWrap, { onSeatClick } = {}) {
+export function createTable(rootWrap, { onSeatClick, onGoblinClick } = {}) {
   const fx = el('div', { class: 'fx-layer' });
   const felt = el(
     'div',
@@ -95,6 +95,19 @@ export function createTable(rootWrap, { onSeatClick } = {}) {
     el('div', { class: 'table-felt' }, el('div', { class: 'felt-line' }), el('div', { class: 'felt-logo' }, el('span', {}, '♠'), " HOLD'EM ", el('span', {}, '♥'))),
   );
   const dealer = createDealer();
+  const goblin = el('button', { class: 'treasure-goblin hidden', type: 'button', 'aria-label': '보물 고블린 잡기' });
+  goblin.append(
+    el('img', { class: 'treasure-goblin-art idle', src: '/img/treasure-goblin-idle.png', alt: '', draggable: 'false' }),
+    el('img', { class: 'treasure-goblin-art run', src: '/img/treasure-goblin-run.png', alt: '', draggable: 'false' }),
+    el('span', { class: 'treasure-goblin-label' }, '잡아!'),
+  );
+  goblin.addEventListener('click', () => {
+    const eventId = state?.goblin?.id;
+    if (!eventId) return;
+    const at = currentGoblinPoint();
+    dashGoblin(eventId);
+    onGoblinClick?.(eventId, at);
+  });
   const boardEls = Array.from({ length: 5 }, () => createCard('md'));
   const board = el('div', { class: 'board' }, boardEls.map((c) => el('div', { class: 'board-slot' }, c)));
   const streetLabel = el('span', {}, '게임 대기');
@@ -107,7 +120,7 @@ export function createTable(rootWrap, { onSeatClick } = {}) {
   const dealerBtn = el('div', { class: 'dealer-btn', title: '딜러 버튼' }, 'D');
   const seatsLayer = el('div', { class: 'seats-layer' });
   const betsLayer = el('div', { class: 'bets-layer' });
-  const stage = el('div', { class: 'stage' }, felt, dealer.root, board, tableStatus, pot, betsLayer, dealerBtn, seatsLayer, banner, fx);
+  const stage = el('div', { class: 'stage' }, felt, goblin, dealer.root, board, tableStatus, pot, betsLayer, dealerBtn, seatsLayer, banner, fx);
   rootWrap.append(stage);
 
   let mode = 'landscape';
@@ -120,6 +133,163 @@ export function createTable(rootWrap, { onSeatClick } = {}) {
   let state = null;
   let prev = null;
   let rerenderTimer = null;
+  let ownCardsRevealed = false;
+  let goblinAnimation = null;
+  let goblinPauseTimer = null;
+  let activeGoblinId = null;
+
+  function revealOwnCards(visible) {
+    ownCardsRevealed = visible;
+    const me = state?.players.find((p) => p.id === state.me);
+    const seat = me && seats.get(me.id);
+    if (!me || !seat) return;
+    seat.cardEls.forEach((card, i) => setCard(card, visible ? me.cards?.[i] ?? null : me.cards?.[i] ? 'back' : null));
+  }
+
+  window.addEventListener('blur', () => revealOwnCards(false));
+
+  function randomGoblinPoint() {
+    // Let the goblin roam around the felt and occasionally cross its outer rail,
+    // while keeping the full sprite inside the stage on both layouts.
+    const angle = Math.random() * Math.PI * 2;
+    const radius = 0.78 + Math.random() * 0.55;
+    const x = L.cx + L.rail[0] * radius * Math.cos(angle);
+    const y = L.cy + L.rail[1] * radius * Math.sin(angle);
+    const marginX = 76;
+    const marginY = 84;
+    return [
+      Math.max(marginX, Math.min(L.W - marginX, x)),
+      Math.max(marginY, Math.min(L.H - marginY, y)),
+    ];
+  }
+
+  function currentGoblinPoint() {
+    const x = parseFloat(getComputedStyle(goblin).left);
+    const y = parseFloat(getComputedStyle(goblin).top);
+    return Number.isFinite(x) && Number.isFinite(y) ? [x, y] : randomGoblinPoint();
+  }
+
+  function curveFrames(start, end, count = 13) {
+    const control1 = randomGoblinPoint();
+    const control2 = randomGoblinPoint();
+    return Array.from({ length: count }, (_, i) => {
+      const t = i / (count - 1);
+      const u = 1 - t;
+      const x = u ** 3 * start[0] + 3 * u ** 2 * t * control1[0] + 3 * u * t ** 2 * control2[0] + t ** 3 * end[0];
+      const y = u ** 3 * start[1] + 3 * u ** 2 * t * control1[1] + 3 * u * t ** 2 * control2[1] + t ** 3 * end[1];
+      const dx = 3 * u ** 2 * (control1[0] - start[0]) + 6 * u * t * (control2[0] - control1[0]) + 3 * t ** 2 * (end[0] - control2[0]);
+      const dy = 3 * u ** 2 * (control1[1] - start[1]) + 6 * u * t * (control2[1] - control1[1]) + 3 * t ** 2 * (end[1] - control2[1]);
+      const turn = (Math.atan2(dy, dx) * 180) / Math.PI;
+      return {
+        left: `${x}px`,
+        top: `${y}px`,
+        transform: `translate(-50%, -50%) rotate(${turn + Math.random() * 22 - 11}deg) scale(${(0.86 + Math.random() * 0.3).toFixed(2)})`,
+        offset: t,
+      };
+    });
+  }
+
+  function startGoblinRun(eventId, from = null) {
+    if (activeGoblinId !== eventId) return;
+    clearTimeout(goblinPauseTimer);
+    goblinPauseTimer = null;
+    goblinAnimation?.cancel();
+    const start = from ?? randomGoblinPoint();
+    if (reducedMotion()) {
+      goblin.classList.remove('running', 'stunned', 'dash');
+      place(goblin, start);
+      return;
+    }
+    let end = randomGoblinPoint();
+    while (Math.hypot(end[0] - start[0], end[1] - start[1]) < 130) end = randomGoblinPoint();
+    goblin.classList.remove('stunned', 'dash');
+    goblin.classList.add('running');
+    place(goblin, start);
+    goblinAnimation = goblin.animate(curveFrames(start, end), {
+      duration: 650 + Math.random() * 700,
+      easing: 'cubic-bezier(.35,0,.65,1)',
+      iterations: 1,
+    });
+    goblinAnimation.onfinish = () => {
+      if (activeGoblinId !== eventId || state?.goblin?.id !== eventId) return;
+      goblin.style.left = `${end[0]}px`;
+      goblin.style.top = `${end[1]}px`;
+      goblin.style.transform = 'translate(-50%, -50%)';
+      goblinAnimation.cancel();
+      const paused = Math.random() < 0.5;
+      const pause = paused ? 650 + Math.random() * 850 : 100 + Math.random() * 220;
+      if (paused) {
+        goblin.classList.remove('running');
+        goblin.classList.add('stunned');
+      }
+      goblinPauseTimer = setTimeout(() => startGoblinRun(eventId, end), pause);
+    };
+  }
+
+  function dashGoblin(eventId) {
+    if (activeGoblinId !== eventId) return;
+    const start = currentGoblinPoint();
+    let end = randomGoblinPoint();
+    while (Math.hypot(end[0] - start[0], end[1] - start[1]) < 170) end = randomGoblinPoint();
+    clearTimeout(goblinPauseTimer);
+    goblinPauseTimer = null;
+    goblinAnimation?.cancel();
+    goblin.classList.remove('stunned');
+    if (reducedMotion()) {
+      place(goblin, end);
+      return;
+    }
+    goblin.classList.add('running', 'dash');
+    goblinAnimation = goblin.animate(curveFrames(start, end, 9), {
+      duration: 620 + Math.random() * 300,
+      easing: 'cubic-bezier(.18,.72,.28,1)',
+      iterations: 1,
+    });
+    goblinAnimation.onfinish = () => {
+      if (state?.goblin?.id !== eventId || activeGoblinId !== eventId) return;
+      goblin.style.left = `${end[0]}px`;
+      goblin.style.top = `${end[1]}px`;
+      goblin.style.transform = 'translate(-50%, -50%)';
+      goblinAnimation.cancel();
+      startGoblinRun(eventId, end);
+    };
+  }
+
+  function showGoblinReward(amount, at) {
+    const [x, y] = at ?? currentGoblinPoint();
+    const burst = el(
+      'div',
+      { class: `goblin-burst${amount > 0 ? ' won' : ' empty'}`, style: { left: `${x}px`, top: `${y}px` }, 'aria-hidden': 'true' },
+      el('span', { class: 'goblin-burst-flash' }),
+      el('strong', {}, amount > 0 ? `+${fmt(amount)}칩` : '빈 자루!'),
+      Array.from({ length: amount > 0 ? 9 : 5 }, (_, i) => {
+        const angle = (Math.PI * 2 * i) / (amount > 0 ? 9 : 5) + Math.random() * 0.35;
+        const distance = 26 + Math.random() * 38;
+        return el('i', { class: amount > 0 ? 'goblin-burst-coin' : 'goblin-burst-spark', style: { '--dx': `${Math.cos(angle) * distance}px`, '--dy': `${Math.sin(angle) * distance}px`, '--delay': `${Math.random() * 70}ms` } });
+      }),
+    );
+    fx.append(burst);
+    play(amount > 0 ? 'treasure' : 'pop');
+    setTimeout(() => burst.remove(), 1_050);
+  }
+
+  function syncGoblin(event) {
+    if (!event) {
+      goblinAnimation?.cancel();
+      goblinAnimation = null;
+      clearTimeout(goblinPauseTimer);
+      goblinPauseTimer = null;
+      activeGoblinId = null;
+      goblin.classList.remove('running', 'stunned', 'dash');
+      goblin.classList.add('hidden');
+      return;
+    }
+    if (event.id === activeGoblinId) return;
+    goblinAnimation?.cancel();
+    activeGoblinId = event.id;
+    goblin.classList.remove('hidden');
+    startGoblinRun(event.id);
+  }
 
   // ───────── 크기 맞추기 ─────────
   function fit() {
@@ -133,7 +303,11 @@ export function createTable(rootWrap, { onSeatClick } = {}) {
       mode = nextMode;
       L = nextL;
       stage.dataset.mode = mode;
-      if (state) layout(true);
+      if (state) {
+        layout(true);
+        activeGoblinId = null;
+        syncGoblin(state.goblin);
+      }
     }
     scale = Math.min(w / L.W, h / L.H);
     stage.style.width = `${L.W}px`;
@@ -178,6 +352,32 @@ export function createTable(rootWrap, { onSeatClick } = {}) {
     const plate = el('div', { class: 'seat-plate' }, avatar, el('div', { class: 'seat-info' }, name, chips), resultBadge);
     const cardEls = [createCard(p.id === state.me ? 'lg' : 'sm'), createCard(p.id === state.me ? 'lg' : 'sm')];
     const cards = el('div', { class: 'seat-cards' }, cardEls);
+    if (p.id === state.me) {
+      cards.setAttribute('role', 'button');
+      cards.setAttribute('tabindex', '0');
+      cards.setAttribute('aria-label', '내 홀카드. 누르고 있는 동안 앞면 보기');
+      const press = (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        revealOwnCards(true);
+        if (event.pointerId != null) cards.setPointerCapture?.(event.pointerId);
+      };
+      const release = (event) => {
+        event?.stopPropagation?.();
+        revealOwnCards(false);
+      };
+      cards.addEventListener('pointerdown', press);
+      cards.addEventListener('click', (event) => event.stopPropagation());
+      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) cards.addEventListener(type, release);
+      cards.addEventListener('keydown', (event) => {
+        if (event.code === 'Space' || event.code === 'Enter') press(event);
+      });
+      cards.addEventListener('keyup', (event) => {
+        if (event.code === 'Space' || event.code === 'Enter') release(event);
+      });
+      cards.addEventListener('blur', release);
+      cards.addEventListener('contextmenu', (event) => event.preventDefault());
+    }
     const status = el('div', { class: 'seat-status' });
     const handName = el('div', { class: 'seat-hand' });
     const tags = el('div', { class: 'seat-tags' });
@@ -564,6 +764,7 @@ export function createTable(rootWrap, { onSeatClick } = {}) {
       const cards = p.cards;
       s.cardEls.forEach((c, i) => {
         let v = cards ? cards[i] ?? null : null;
+        if (p.id === state.me && v && v !== 'back' && !ownCardsRevealed) v = 'back';
         if (v && v !== 'back' && held(c)) v = 'back';
         if (setCard(c, v) && v && v !== 'back' && c._wasBack) play('flip');
         c._wasBack = v === 'back';
@@ -647,6 +848,7 @@ export function createTable(rootWrap, { onSeatClick } = {}) {
   function render(next, newEvents) {
     prev = state;
     state = next;
+    syncGoblin(state.goblin);
     const ids = new Set(state.players.map((p) => p.id));
     let changedSeats = false;
     for (const p of state.players)
@@ -773,7 +975,7 @@ export function createTable(rootWrap, { onSeatClick } = {}) {
     s.bubbleTimer = setTimeout(() => s.bubble.classList.remove('show'), 4000);
   }
 
-  return { render, fit, bubble, dealer, get scale() { return scale; }, stage };
+  return { render, fit, bubble, dealer, showGoblinReward, get scale() { return scale; }, stage };
 }
 
 export const _test = { seatPoints, LAYOUTS };

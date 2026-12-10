@@ -234,6 +234,11 @@ const SOUNDS = {
     const o = tone(500, t, { type: 'sine', a: 0.002, peak: 0.15, dcy: 0.08 });
     o.frequency.exponentialRampToValueAtTime(900, t + 0.06);
   },
+  treasure(t) {
+    swish(t, { from: 700, to: 5200, dur: 0.11, peak: 0.24 });
+    for (const [f, d] of [[880, 0.025], [1320, 0.09], [1760, 0.16]]) tone(f, t + d, { type: 'sine', peak: 0.14, dcy: 0.28 });
+    for (let i = 0; i < 6; i++) clink(t + 0.1 + i * 0.045, 0.12 - i * 0.01);
+  },
   join(t) {
     tone(587.33, t, { type: 'sine', peak: 0.12, dcy: 0.2 });
     tone(880, t + 0.08, { type: 'sine', peak: 0.12, dcy: 0.3 });

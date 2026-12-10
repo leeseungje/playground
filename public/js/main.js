@@ -32,8 +32,20 @@ let lastChatId = 0;
 let lastReactionId = 0;
 let fresh = true; // 입장 직후 첫 상태는 연출 없이
 let lanUrls = [];
+const seenLoanRequests = new Set();
 
-const table = createTable($('#stageWrap'), { onSeatClick: (pid) => openKick(pid) });
+const table = createTable($('#stageWrap'), {
+  onSeatClick: (pid) => openKick(pid),
+  onGoblinClick: async (id, at) => {
+    const result = await send('claimGoblin', { id });
+    if (result.error) toast(result.error, 'error');
+    else {
+      table.showGoblinReward(result.amount, at);
+      if (result.amount) toast(`보물 +${fmt(result.amount)}칩!${result.deferred ? ' 다음 판부터 쓸 수 있어요.' : ''}${result.exhausted ? ' 자루가 비었어요.' : ` ${fmt(result.remaining)}칩 남음 · 계속 클릭!`}`);
+      else toast('펑! 보물 자루가 비었어요.');
+    }
+  },
+});
 const actions = createActions($('#actions'), { send });
 const panels = createPanels($('#panel'), { send });
 
@@ -47,12 +59,13 @@ socket.on('connect', () => {
   if (code) joinRoom(code, true);
 });
 socket.on('disconnect', () => $('#offline').classList.remove('hidden'));
-socket.on('kicked', () => {
+socket.on('kicked', (info) => {
   session.set('code', null);
   history.replaceState(null, '', '/');
+  if (info?.code) $('#codeInput').value = info.code;
   showLobby();
-  lobbyError('투표로 테이블에서 내보내졌어요.');
-  toast('투표로 테이블에서 내보내졌어요.', 'error');
+  lobbyError('투표로 테이블에서 나왔어요. 같은 초대 코드로 다시 입장할 수 있어요.');
+  toast('같은 초대 코드로 다시 입장할 수 있어요.', 'error');
 });
 
 socket.on('state', (s) => {
@@ -68,6 +81,7 @@ socket.on('state', (s) => {
   panels.render(s);
   renderTop();
   renderKick();
+  renderLoanRequests(s);
 
   // 좌석 위 말풍선 (채팅·이모지)
   for (const m of s.chat) if (m.id > lastChatId && !firstChat) table.bubble(m.pid, m.text, 'chat');
@@ -95,6 +109,27 @@ function myName() {
   return n;
 }
 
+function renderLoanRequests(s) {
+  const alert = $('#loanAlert');
+  const request = s.incomingLoanRequests?.find((item) => !seenLoanRequests.has(item.id));
+  if (!request) {
+    if (!s.incomingLoanRequests?.length) alert.classList.add('hidden');
+    return;
+  }
+  seenLoanRequests.add(request.id);
+  alert.classList.remove('hidden');
+  alert.replaceChildren(el('span', {}, `${request.borrowerName}님이 ${fmt(request.amount)}칩 외상을 요청했어요. 승인하면 원금에 10% 이자가 붙고, 승리금에서 나눠 갚습니다.`));
+  const reject = el('button', { class: 'btn small', onclick: async () => respondToLoan(request.id, false) }, '거절');
+  const approve = el('button', { class: 'btn small primary', onclick: async () => respondToLoan(request.id, true) }, '승인');
+  alert.append(reject, approve);
+}
+
+async function respondToLoan(id, approve) {
+  const result = await send('respondLoan', { id, approve });
+  if (result.error) toast(result.error, 'error');
+  else toast(approve ? `외상 승인 · 원리금 ${fmt(result.due)}칩` : '외상 요청을 거절했어요.');
+}
+
 async function joinRoom(code, silent = false) {
   fresh = true;
   const res = await send('join', { code, name: myName() || storage.get('name', ''), token });
@@ -116,7 +151,8 @@ async function createRoom(practice = false) {
   lobbyError('');
   fresh = true;
   const botCount = practice ? Number($('#practiceOpponents').value) : undefined;
-  const res = await send('create', { name, token, practice, botCount });
+  const roomTitle = practice ? 'AI 연습' : $('#roomTitleInput').value.trim();
+  const res = await send('create', { name, token, practice, botCount, roomTitle });
   if (res.error) return lobbyError(res.error);
   session.set('code', res.code);
   history.replaceState(null, '', `/?room=${res.code}`);
@@ -133,6 +169,7 @@ $('#joinBtn').addEventListener('click', () => {
 $('#codeInput').addEventListener('input', (e) => (e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')));
 $('#codeInput').addEventListener('keydown', (e) => e.key === 'Enter' && $('#joinBtn').click());
 $('#nameInput').addEventListener('keydown', (e) => e.key === 'Enter' && ($('#codeInput').value.trim() ? $('#joinBtn') : $('#createBtn')).click());
+$('#roomTitleInput').addEventListener('keydown', (e) => e.key === 'Enter' && $('#createBtn').click());
 
 function showLobby() {
   setTableMusicActive(false);
@@ -158,7 +195,8 @@ function inviteUrl() {
 
 function renderTop() {
   const s = state;
-  $('#roomCode').textContent = s.practice ? 'AI 연습' : s.code;
+  $('#roomTitle').textContent = s.roomTitle || '자유 게임';
+  $('#roomCode').textContent = s.practice ? '연습 모드' : s.code;
   $('#copyBtn').classList.toggle('hidden', s.practice);
   const isHost = s.hostId === s.me;
   const live = s.hand && s.hand.street !== 'done';

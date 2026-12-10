@@ -124,6 +124,81 @@ body.skin-back .hwc.back .hwc-face { background: url('/img/doguri/back.png') cen
     linear-gradient(160deg, #d8202e, #9a0f1a);
   box-shadow: inset 0 0 0 calc(var(--w) * 0.03) rgba(255, 220, 200, 0.18);
 }
+.hw-me.seotda-mode {
+  border-color: rgba(243, 195, 79, 0.42);
+  background: linear-gradient(145deg, rgba(39, 18, 14, 0.92), rgba(15, 10, 9, 0.88));
+  box-shadow: 0 -10px 42px rgba(0, 0, 0, 0.4), inset 0 1px rgba(255, 224, 138, 0.08);
+}
+.me-hand.seotda-hand { gap: 12px; padding: 8px 10px 10px; }
+.seotda-reveal-stage { position: relative; display: inline-flex; align-items: center; gap: 12px; flex: none; isolation: isolate; }
+.seotda-reveal-stage.fan .seotda-fan-left { transform: translateX(-4px) rotate(-8deg); transition: transform 220ms ease-out; }
+.seotda-reveal-stage.fan .seotda-fan-right { transform: translateX(4px) rotate(8deg); transition: transform 220ms ease-out; }
+.seotda-reveal-stage::before {
+  content: ''; position: absolute; inset: 18% -24% -12%; z-index: -1; border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(255, 208, 99, 0.35), rgba(232, 71, 63, 0.12) 42%, transparent 72%);
+  opacity: 0;
+}
+.seotda-reveal-stage.revealing::before { animation: seotdaRevealGlow 0.85s ease-out var(--reveal-delay) both; }
+.hwc.seotda-flip {
+  z-index: 2; transform-style: preserve-3d; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  animation: seotdaCardReveal 0.9s cubic-bezier(0.2, 0.78, 0.22, 1) var(--reveal-delay) both;
+}
+.hwc.seotda-flip.seotda-fan-left { animation-name: seotdaCardRevealLeft; }
+.hwc.seotda-flip.seotda-fan-right { animation-name: seotdaCardRevealRight; }
+.hwc.seotda-flip > .hwc-face { z-index: 1; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.hwc.seotda-flip::before {
+  content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit;
+  background: url('/img/hwatu/doguri-back.svg') center / 100% 100% no-repeat, #a71222;
+  border: 1px solid rgba(255, 226, 174, 0.72); box-shadow: inset 0 0 0 3px rgba(255, 232, 190, 0.2), 0 4px 12px rgba(0, 0, 0, 0.38);
+  transform: rotateY(180deg); backface-visibility: hidden; -webkit-backface-visibility: hidden;
+}
+body.skin-back .hwc.seotda-flip::before { background-image: url('/img/doguri/back.png'); background-size: cover; }
+.seotda-reveal-hand {
+  position: absolute; z-index: 4; top: -8px; left: 50%; right: auto; width: 150px; height: 100px; margin-left: -75px;
+  object-fit: contain;
+  pointer-events: none; user-select: none; opacity: 0; transform-origin: 67% 58%;
+  filter: drop-shadow(0 10px 9px rgba(0, 0, 0, 0.48));
+}
+.seotda-reveal-stage.revealing .seotda-reveal-hand { animation: seotdaHandReveal 0.9s cubic-bezier(0.25, 0.72, 0.2, 1) var(--reveal-delay) both; }
+.seotda-reveal-stage.held .seotda-reveal-hand { opacity: 1; transform: translate(-3px, -3px) rotate(-2deg); }
+.seotda-reveal-stage.fan .seotda-reveal-hand { width: 220px; height: 147px; margin-left: -110px; }
+@keyframes seotdaCardReveal {
+  0% { opacity: 0; transform: translate3d(0, 16px, 0) rotate(-7deg) rotateY(180deg) scale(0.92); }
+  28% { opacity: 1; transform: translate3d(0, 0, 0) rotate(-2deg) rotateY(180deg) scale(1.02); }
+  46% { transform: translate3d(0, -8px, 0) rotate(3deg) rotateY(148deg) scale(1.08); }
+  62% { transform: translate3d(0, -12px, 0) rotate(5deg) rotateY(78deg) scale(1.12); }
+  76% { transform: translate3d(0, -9px, 0) rotate(2deg) rotateY(0) scale(1.1); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0) rotateY(0) scale(1); }
+}
+@keyframes seotdaCardRevealLeft {
+  0% { opacity: 0; transform: translate3d(0, 16px, 0) rotate(-4deg) rotateY(180deg) scale(0.92); }
+  28% { opacity: 1; transform: translate3d(0, 0, 0) rotate(-4deg) rotateY(180deg) scale(1.02); }
+  46% { transform: translate3d(-2px, -8px, 0) rotate(-14deg) rotateY(148deg) scale(1.08); }
+  62% { transform: translate3d(-4px, -12px, 0) rotate(-15deg) rotateY(78deg) scale(1.12); }
+  76% { transform: translate3d(-4px, -9px, 0) rotate(-10deg) rotateY(0) scale(1.1); }
+  100% { opacity: 1; transform: translate3d(-4px, 0, 0) rotate(-8deg) rotateY(0) scale(1); }
+}
+@keyframes seotdaCardRevealRight {
+  0% { opacity: 0; transform: translate3d(0, 16px, 0) rotate(4deg) rotateY(180deg) scale(0.92); }
+  28% { opacity: 1; transform: translate3d(0, 0, 0) rotate(4deg) rotateY(180deg) scale(1.02); }
+  46% { transform: translate3d(2px, -8px, 0) rotate(14deg) rotateY(148deg) scale(1.08); }
+  62% { transform: translate3d(4px, -12px, 0) rotate(15deg) rotateY(78deg) scale(1.12); }
+  76% { transform: translate3d(4px, -9px, 0) rotate(10deg) rotateY(0) scale(1.1); }
+  100% { opacity: 1; transform: translate3d(4px, 0, 0) rotate(8deg) rotateY(0) scale(1); }
+}
+@keyframes seotdaHandReveal {
+  0%, 8% { opacity: 0; transform: translate(18px, 18px) rotate(8deg) scale(0.94); }
+  22% { opacity: 1; transform: translate(8px, 7px) rotate(4deg) scale(1); }
+  42% { opacity: 1; transform: translate(0, 0) rotate(-2deg) scale(1.02); }
+  58% { opacity: 1; transform: translate(-3px, -4px) rotate(-5deg) scale(1.03); }
+  76% { opacity: 1; transform: translate(-1px, 0) rotate(1deg) scale(1); }
+  100% { opacity: 0; transform: translate(-12px, 13px) rotate(-8deg) scale(0.96); }
+}
+@keyframes seotdaRevealGlow {
+  0% { opacity: 0; transform: scale(0.75); }
+  38% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.18); }
+}
 /* 상태 */
 .hwc.playable { cursor: pointer; }
 .hwc.playable:hover, .hwc.playable:focus-visible { transform: translateY(-14px) rotate(-1deg); box-shadow: 0 0 0 2px var(--gold), 0 14px 22px rgba(0, 0, 0, 0.5); }
@@ -357,13 +432,20 @@ body.skin-back .hwc.back .hwc-face { background: url('/img/doguri/back.png') cen
 @media (max-width: 600px) {
   .hw-table { padding: 10px 10px 16px; }
   .hw-seats { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .hd-fig { width: 92px; height: 112px; }
+  .hd-fig.has-photo .hd-svg { width: 92px; height: 101px; }
   .hwc.lg { --w: 72px; }
+  .seotda-reveal-hand { width: 126px; height: 84px; margin-left: -63px; }
+  .seotda-reveal-stage.fan .seotda-reveal-hand { width: 176px; height: 118px; margin-left: -88px; }
   .my-jokbo b { font-size: 24px; }
   .callout { font-size: 52px; }
   .hw-actions .btn { min-width: 64px; height: 42px; font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hwc, .callout, .hwc.new, .hwc.flipin { animation: none !important; transition: none !important; }
+  .hwc.seotda-flip { animation: none !important; transform: none; }
+  .hwc.seotda-flip::before, .seotda-reveal-hand, .seotda-reveal-stage::before { display: none; animation: none !important; }
+  .seotda-reveal-stage.fan .seotda-fan-left, .seotda-reveal-stage.fan .seotda-fan-right { transform: none !important; transition: none !important; }
 }
 
 /* 공용 칩·기록 (경마·라이어 CSS 를 안 불러오므로 여기서 정의) */
@@ -378,8 +460,28 @@ body.skin-back .hwc.back .hwc-face { background: url('/img/doguri/back.png') cen
 /* ───────── 딜러 ───────── */
 .hw-dealer { display: flex; justify-content: center; }
 .hd { display: flex; align-items: center; gap: 14px; max-width: 760px; }
-.hd-fig { position: relative; width: 132px; flex: none; }
+.hd-fig { position: relative; width: 132px; height: 154px; flex: none; }
 .hd-svg { width: 132px; height: auto; display: block; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45)); }
+.hd-photo {
+  position: absolute;
+  inset: 2px 0 8px;
+  z-index: 1;
+  overflow: hidden;
+  border: 1px solid rgba(236, 197, 122, 0.72);
+  border-radius: 48% 48% 14px 14px;
+  background: #071810 url('/img/holdem-dealer-expressions.png') left top / 200% 200% no-repeat;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), 0 0 0 3px rgba(228, 186, 104, 0.12);
+  transition: background-position 180ms ease, filter 180ms ease;
+}
+.hd-fig.has-photo .hd-svg { position: absolute; inset: 0; z-index: 2; width: 132px; height: 145px; overflow: visible; }
+.hd-fig.has-photo .hd-svg > :not(.hd-arm) { visibility: hidden; }
+.hd-fig.has-photo .hd-photo { animation: hdPhotoIdle 4.8s ease-in-out infinite; transform-origin: 56% 92%; }
+.hd-fig.has-photo.happy .hd-photo { background-position: left bottom; }
+.hd-fig.has-photo.wink .hd-photo { background-position: right top; }
+.hd-fig.has-photo.dealing .hd-photo { animation: hdPhotoDeal 420ms ease-in-out 2; }
+.hd-fig.has-photo.happy .hd-photo { animation: hdPhotoHappy 620ms cubic-bezier(0.3, 1.5, 0.5, 1) 1; }
+.hd-fig.has-photo.wink .hd-photo { animation: hdPhotoWink 460ms ease-in-out 1; }
+.hd-fig.has-photo .hd-name { z-index: 3; }
 .hd-name { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); white-space: nowrap; padding: 2px 10px; border-radius: 999px; border: 1px solid rgba(243, 195, 79, 0.6); background: #1b1210; color: var(--gold); font-size: 11px; font-weight: 800; cursor: pointer; }
 .hd-name:hover { background: #2a1a16; }
 .hd-bubble { position: relative; padding: 12px 18px; border-radius: 16px; background: #fdf7ea; color: #2a1a14; font-weight: 700; font-size: 15px; line-height: 1.45; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); min-height: 46px; }
@@ -399,6 +501,10 @@ body.skin-back .hwc.back .hwc-face { background: url('/img/doguri/back.png') cen
 @keyframes hdBlink { 0%, 94%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
 @keyframes hdDeal { from { transform: rotate(0deg); } to { transform: rotate(-16deg) translate(-4px, -3px); } }
 @keyframes hdBob { 50% { transform: translateY(-5px) rotate(-1.5deg); } }
+@keyframes hdPhotoIdle { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-2px) scale(1.008); } }
+@keyframes hdPhotoDeal { 0%, 100% { transform: translate(0, 0) rotate(0); } 38% { transform: translate(3px, 2px) rotate(2deg) scale(0.99); } 72% { transform: translate(1px, -1px) rotate(-1deg); } }
+@keyframes hdPhotoHappy { 0%, 100% { transform: translateY(0) scale(1); } 38% { transform: translateY(-7px) scale(1.025); } 72% { transform: translateY(1px) scale(0.995); } }
+@keyframes hdPhotoWink { 0%, 100% { transform: rotate(0); } 35% { transform: rotate(-3deg) translateY(-2px); } 70% { transform: rotate(1.5deg); } }
 .hd-fly { position: fixed; z-index: 50; pointer-events: none; margin: 0; }
 @media (max-width: 600px) {
   .hd-fig, .hd-svg { width: 92px; }

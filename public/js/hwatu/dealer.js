@@ -180,7 +180,11 @@ export function createDealer() {
   const nameBtn = el('button', { class: 'hd-name', title: '눌러서 딜러 바꾸기' });
   const fig = el('div', { class: 'hd-fig' });
   const draw = () => {
-    fig.replaceChildren(DEALERS[who].figure(), nameBtn);
+    fig.classList.toggle('has-photo', who === 'sua');
+    const portrait = who === 'sua'
+      ? el('div', { class: 'hd-photo', 'aria-hidden': 'true' })
+      : null;
+    fig.replaceChildren(...[portrait, DEALERS[who].figure(), nameBtn].filter(Boolean));
     nameBtn.textContent = `${DEALERS[who].name} ⇄`;
   };
   nameBtn.addEventListener('click', () => {

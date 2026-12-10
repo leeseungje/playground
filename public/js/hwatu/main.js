@@ -805,11 +805,20 @@ function gostopResult() {
 
 // ───────── 내 자리 ─────────
 let myHandSig = '';
+let myHandFanSig = '';
+let myHandGameNo = null;
+let myHandRevealSig = '';
+let myHandRevealUntil = 0;
 function renderMine() {
   const g = G();
   const box = $('#mine');
+  box.classList.toggle('seotda-mode', g?.kind === 'seotda');
   if (!g || !g.order.includes(state.me)) {
     myHandSig = '';
+    myHandFanSig = '';
+    myHandGameNo = null;
+    myHandRevealSig = '';
+    myHandRevealUntil = 0;
     const msg = !g ? '게임이 시작되면 여기에 내 패가 나와요.' : g.kind === 'gostop' && g.sale?.seller === state.me ? `이번 판은 광을 팔고 쉬어요 (광 ${g.sale.cards.length}장 · ${fmt(g.sale.paid.reduce((a, x) => a + x.chips, 0))}칩 받음). 다음 판에 들어가요.` : '이번 판은 구경 중이에요. 다음 판부터 같이해요.';
     put(box, el('div', { class: 'me-wait' }, msg));
     return;
@@ -822,12 +831,48 @@ function seotdaMine() {
   const g = G();
   const mh = g.myHand;
   const ids = mh?.ids ?? [];
+  if (myHandGameNo !== g.gameNo) {
+    myHandSig = '';
+    myHandFanSig = '';
+    myHandRevealSig = '';
+    myHandRevealUntil = 0;
+    myHandGameNo = g.gameNo;
+  }
   const sig = ids.join(',');
   const fresh = sig !== myHandSig;
   const prevIds = myHandSig ? myHandSig.split(',') : [];
+  const newlyDealt = new Set(fresh ? ids.filter((c) => !prevIds.includes(c)) : []);
+  if (fresh) {
+    myHandFanSig = ids.length === 2 ? sig : '';
+    if (newlyDealt.size) {
+      myHandRevealSig = sig;
+      myHandRevealUntil = Date.now() + 1500;
+    }
+  }
+  const fan = ids.length === 2 && sig === myHandFanSig;
+  const revealHand = newlyDealt.size > 0 || (sig === myHandRevealSig && Date.now() < myHandRevealUntil);
+  const revealClass = newlyDealt.size > 0 ? 'revealing' : 'held';
   myHandSig = sig;
-  const delay = `${0.15 + g.order.filter((x) => !g.folded.includes(x)).length * 0.12}s`;
-  const hand = el('div', { class: 'me-hand' }, ids.map((c) => cardEl(c, { size: 'lg', cls: fresh && !prevIds.includes(c) ? 'flipin' : '', attrs: fresh && !prevIds.includes(c) ? { style: { animationDelay: delay } } : {} })));
+  const baseDelay = 0.15 + g.order.filter((x) => !g.folded.includes(x)).length * 0.12;
+  const cards = ids.map((c, i) => {
+    const classes = [];
+    if (newlyDealt.has(c)) classes.push('seotda-flip');
+    if (fan) classes.push(i === 0 ? 'seotda-fan-left' : 'seotda-fan-right');
+    return cardEl(c, { size: 'lg', cls: classes.join(' ') });
+  });
+  const handContents = revealHand
+    ? [
+        el(
+          'span',
+          { class: `seotda-reveal-stage ${revealClass}${fan ? ' fan' : ''}`, style: { '--reveal-delay': `${baseDelay}s` } },
+          ...cards,
+          el('img', { class: 'seotda-reveal-hand', src: '/img/hwatu/seotda-reveal-hand.png', alt: '', 'aria-hidden': 'true', draggable: 'false' }),
+        ),
+      ]
+    : fan
+      ? [el('span', { class: 'seotda-reveal-stage fan' }, ...cards)]
+      : cards;
+  const hand = el('div', { class: 'me-hand seotda-hand' }, ...handContents);
   const info = [];
   if (mh?.jokbo) {
     const j = mh.jokbo;

@@ -606,7 +606,7 @@ test('홀덤: 끊긴 사람은 20초 뒤 자리에서 빠짐 (판 도중이면 �
   assert.ok(seat.folded || room.hand.street === 'done');
 });
 
-test('강퇴 투표: 과반이 찬성하면 내보내고 같은 토큰으로는 다시 못 들어온다', () => {
+test('강퇴 투표: 과반 찬성으로 내보낸 뒤에도 같은 토큰으로 재입장할 수 있다', () => {
   const { room, ps } = setup(4);
   const [a, b, c, d] = ps;
   // d 를 뺀 3명 중 2명이 찬성해야 한다
@@ -622,7 +622,9 @@ test('강퇴 투표: 과반이 찬성하면 내보내고 같은 토큰으로는 
   assert.equal(r.kicked, true);
   assert.equal(r.kickSocket, 's3');
   assert.ok(!room.player(d.id));
-  assert.ok(room.join({ token: d.token, name: 'P3', socketId: 's9' }).error);
+  const rejoined = room.join({ token: d.token, name: 'P3', socketId: 's9' });
+  assert.ok(rejoined.player);
+  assert.equal(rejoined.player.chips, d.chips);
   assert.equal(room.viewFor(a.id).kickVotes.length, 0);
   assert.equal(room.voteKick(c.id, c.id).error, '나를 강퇴할 수는 없어요');
 });

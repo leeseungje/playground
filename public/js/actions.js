@@ -45,6 +45,41 @@ export function createActions(root, { send }) {
     return list.map(([t, v]) => [t, clamp(v)]);
   }
 
+  function loanStatus() {
+    if (state.myLoan) return el('div', { class: 'loan-note' }, `외상 상환 중 · 남은 원리금 ${fmt(state.myLoan.due)}칩 (팟 승리금의 25%씩 상환)`);
+    if (state.outgoingLoanRequest) return el('div', { class: 'loan-note' }, `${state.outgoingLoanRequest.lenderName}님에게 외상 요청 중 · ${fmt(state.outgoingLoanRequest.amount)}칩`);
+    return null;
+  }
+
+  function loanRequestControls() {
+    if (state.myLoan || state.outgoingLoanRequest) return loanStatus();
+    if (!state.canRequestLoan) return null;
+    if (!state.loanOptions?.length) return el('div', { class: 'loan-note' }, '외상해 줄 수 있는 플레이어가 아직 없어요.');
+    const firstLender = state.loanOptions[0];
+    const target = el('select', { class: 'loan-target', 'aria-label': '외상 요청할 플레이어' }, state.loanOptions.map((player) => el('option', { value: player.id }, `${player.name} · ${fmt(player.chips)}칩`)));
+    const amount = el('input', {
+      class: 'loan-amount', type: 'number', min: state.settings.bigBlind, max: Math.min(state.settings.startChips, firstLender.chips),
+      step: state.settings.bigBlind, value: Math.min(state.settings.startChips, firstLender.chips), inputmode: 'numeric', 'aria-label': '외상 요청 칩 수',
+    });
+    target.addEventListener('change', () => {
+      const lender = state.loanOptions.find((player) => player.id === target.value);
+      amount.max = Math.min(state.settings.startChips, lender?.chips ?? 0);
+      amount.value = Math.min(Number(amount.value), Number(amount.max));
+    });
+    return el(
+      'div',
+      { class: 'loan-controls' },
+      target,
+      amount,
+      el('button', { class: 'btn small', onclick: async () => {
+        const result = await send('requestLoan', { target: target.value, amount: Number(amount.value) });
+        if (result.error) toast(result.error, 'error');
+        else toast('외상 요청을 보냈어요. 상대의 승인을 기다려 주세요.');
+      } }, '외상 요청'),
+      el('small', { class: 'loan-note' }, '승인 시 원금에 10% 이자가 붙고, 승리금에서 나눠 갚아요.'),
+    );
+  }
+
   // 테이블의 딜·보드 공개 연출이 끝나기 전에는 아래쪽에 먼저 보여 주지 않는다
   let seenHandNo = null;
   let prevBoardLen = 0;
@@ -148,6 +183,8 @@ export function createActions(root, { send }) {
       parts.push(el('div', { class: 'raise-row' }, el('div', { class: 'presets' }, presets.map(([b]) => b)), el('div', { class: 'slider' }, minus, range, plus, num)));
       set(raiseTo);
     }
+    const loan = loanStatus();
+    if (loan) parts.push(loan);
     main.replaceChildren(el('div', { class: 'turn-flag' }, '내 차례예요'), ...parts);
     root.classList.add('my-turn');
   }
@@ -215,6 +252,11 @@ export function createActions(root, { send }) {
             el('b', {}, `칩 ${fmt(state.settings.startChips)}개 다시 받기`),
           ),
         );
+      else {
+        const loanControls = loanRequestControls();
+        if (loanControls) nodes.push(loanControls);
+      }
+      if (state.canRebuy && (state.myLoan || state.outgoingLoanRequest)) nodes.push(loanStatus());
     }
     main.replaceChildren(...nodes);
   }
@@ -258,7 +300,7 @@ export function createActions(root, { send }) {
     const live = h && h.street !== 'done';
     const mSig = JSON.stringify([
       state.actions, pre, h?.no, h?.street, h?.toActId, h?.currentBet, p?.bet, p?.chips, p?.folded, p?.allIn, p?.inHand,
-      p?.spectator, state.canRebuy, state.running, live, state.hostId === state.me, state.tourney?.winnerName, state.settings?.startChips,
+      p?.spectator, state.canRebuy, state.canRequestLoan, state.loanOptions, state.outgoingLoanRequest, state.myLoan, state.running, live, state.hostId === state.me, state.tourney?.winnerName, state.settings?.startChips,
     ]);
     if (mSig === mainSig) return;
     mainSig = mSig;

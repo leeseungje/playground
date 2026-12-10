@@ -24,12 +24,12 @@
           <section class="release-notes" aria-labelledby="release-title">
             <div class="release-notes-head">
               <h2 id="release-title">업데이트</h2>
-              <span>v0.2.0 · 2026.12.08</span>
+              <span>v0.3.0 · 2026.12.10</span>
             </div>
             <ul>
-              <li>방 설정에서 부활 횟수 제한 가능</li>
-              <li>채팅 메시지에 이모지 반응 추가</li>
-              <li>동률일 때 팟 분배 규칙 유지</li>
+              <li>방 제목 설정과 상단 표시, 강퇴 후 같은 코드로 재입장</li>
+              <li>내 카드는 누르고 있는 동안만 공개, 올인·최소 레이즈 규칙 보완</li>
+              <li>핸드당 1% 보물 고블린 이벤트와 충전 한도 소진 시 외상 추가</li>
             </ul>
           </section>
         </div>
@@ -38,6 +38,10 @@
           <label class="field">
             <span>닉네임</span>
             <input id="nameInput" maxlength="12" placeholder="예: 승제" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>방 제목 (선택)</span>
+            <input id="roomTitleInput" maxlength="32" placeholder="예: 금요일 홀덤 한 판" autocomplete="off" />
           </label>
           <button id="createBtn" class="btn primary big">새 테이블 만들기</button>
           <div class="practice-row">
@@ -54,6 +58,7 @@
           </div>
           <p id="lobbyError" class="error" role="alert"></p>
           <a class="game-switch" href="/race/">사내 경마장 <span aria-hidden="true">↗</span></a>
+          <a class="game-switch" href="/limitline/">힛스테이 <span aria-hidden="true">↗</span></a>
         </div>
       </div>
     </section>
@@ -64,8 +69,11 @@
         <div class="tb-left">
           <span class="brand-mark sm">♠</span>
           <div class="room-chip">
-            <span class="muted">테이블</span>
-            <strong id="roomCode"></strong>
+            <div class="room-chip-title">
+              <span class="room-chip-label">홀덤</span>
+              <strong id="roomTitle"></strong>
+              <span id="roomCode" class="room-code"></span>
+            </div>
             <button id="copyBtn" class="btn small" title="초대 링크 복사">초대<span class="hide-sm"> 링크 복사</span></button>
           </div>
           <div class="blind-chip" id="blindInfo"></div>
@@ -81,6 +89,7 @@
       </header>
       <div id="offline" class="offline hidden">서버와 연결이 끊겼어요. 다시 연결하는 중…</div>
       <div id="kickBar" class="kick-bar hidden" aria-live="polite"></div>
+      <div id="loanAlert" class="loan-alert hidden" aria-live="polite"></div>
 
       <div class="main">
         <div class="table-area">

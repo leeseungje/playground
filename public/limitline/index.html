@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#101b19" />
+    <title>힛스테이 · 숫자 전략 게임</title>
+    <link rel="stylesheet" href="/css/limitline.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="brand-row"><a href="/">플레이그라운드 <span>게임 컬렉션</span></a><span class="edition">NO. 01 <i></i> 숫자 전략 게임</span></header>
+      <section id="lobby" class="lobby">
+        <div class="intro"><span class="eyebrow"><i></i> HIT / STAY · NUMBER STRATEGY</span><h1>힛스테이<span>.</span></h1><p>한 장 더 받을까, 여기서 멈출까.<br />주사위가 정한 숫자에 가장 가까이.</p><div class="rule-pills"><span>01 — 08 PLAYERS</span><span>AI 또는 친구와</span><span>가상 칩</span></div><div class="intro-note"><span class="note-mark">↗</span><span>3장의 시작 패와 매번 바뀌는 목표.<br />욕심과 계산 사이에서 선택하세요.</span></div></div>
+        <div class="lobby-card"><div class="card-kicker">JOIN THE TABLE <span>● OPEN</span></div><label>플레이어 이름<input id="name" maxlength="12" autocomplete="off" placeholder="이름을 입력하세요" /></label><button id="create" class="primary"><span>친구와 방 만들기</span><b>↗</b></button><div class="ai-start"><div><strong>혼자서도 시작</strong><small>AI 상대와 바로 한 판</small></div><select id="bot-count" aria-label="AI 상대 수"><option value="1">AI 1명</option><option value="3">AI 3명</option><option value="7">AI 7명</option></select></div><button id="practice" class="practice">AI 테이블 입장 <span>→</span></button><div class="join-label">또는 초대 코드로 참가</div><div class="join"><input id="code" maxlength="4" placeholder="코드 4자리" /><button id="join">입장</button></div><p id="error" role="alert"></p></div>
+      </section>
+      <section id="game" class="game hidden">
+        <header class="game-head"><div><a href="/" class="back">← 로비</a><h2>힛스테이 <small id="room-code"></small></h2></div><div class="head-actions"><button id="copy-invite" class="secondary">초대 링크 복사</button><button id="start" class="primary hidden">다음 라운드</button></div></header>
+        <div class="howto"><b>진행 방법</b><span>① 시작 패 3장 중 1장 공개</span><span>② 체크·콜·레이즈·포기</span><span>③ HIT 또는 STAY</span><span>④ 한계에 가까운 합이 팟 획득 · 동점은 카드 수 우선</span><span>선택 10초 · 차례 30초, 시간이 끝나면 자동 진행</span></div>
+        <div class="table">
+          <div class="table-top"><span id="round-label">테이블 준비 중</span><div class="pot"><small>중앙 팟</small><b><span id="pot">0</span><i> CHIP</i></b></div><div class="match-clock"><small>경과 시간</small><b id="match-time">00:00</b></div></div>
+          <div id="turn-clock" class="turn-clock hidden" aria-live="polite"><span id="clock-label">차례 확인 중</span><b id="turn-time">--</b><i><span id="turn-progress"></span></i></div>
+          <div class="target"><span class="target-label">주사위 목표 숫자</span><div class="target-core"><svg class="die" viewBox="0 0 100 100" aria-hidden="true"><polygon points="50,4 83,17 96,50 83,83 50,96 17,83 4,50 17,17"/><path d="M50 4 50 50 96 50M83 17 50 50 83 83M50 96 50 50 4 50M17 83 50 50 17 17"/><text id="die-face" x="50" y="57">?</text></svg><strong id="target">—</strong></div><small id="ante"></small></div>
+          <div id="seats" class="seats"></div>
+          <div class="my-hand"><div class="hand-head"><strong>나의 패 <small id="hand-hint">공개 카드 한 장을 선택하세요</small></strong><span id="sum">합계 —</span></div><div id="cards" class="cards"></div><div id="round-result" class="round-result hidden" aria-live="polite"></div>
+            <div id="reveal-actions" class="actions hidden"><button id="reveal" class="primary" disabled>선택한 카드 공개 <small>OPEN</small></button></div>
+            <div id="bet-actions" class="bet-actions hidden"><div class="bet-summary" id="bet-note"></div><div class="bet-controls"><button id="fold" class="secondary">포기</button><button id="call" class="primary">체크</button><div class="raise-control"><input id="raise-to" type="number" inputmode="numeric" min="1" aria-label="레이즈 금액" /><button id="raise" class="secondary">레이즈</button></div></div></div>
+            <div id="actions" class="actions hidden"><button id="draw" class="primary">한 장 더 받기 <small>HIT</small></button><button id="lock" class="secondary">이 합계로 멈추기 <small>STAY</small></button></div><p id="status" aria-live="polite"></p></div>
+        </div>
+        <aside class="chat"><div class="chat-title"><span class="chat-title-main">게임 로그</span><span>LIVE</span></div><ol id="messages"></ol><form id="chat-form"><input id="chat-input" maxlength="120" placeholder="테이블에 한마디" /><button>↑</button></form></aside>
+        <div id="match-overlay" class="match-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="champion-name"><div class="match-card"><span class="match-kicker">GAME OVER</span><h2 id="champion-name">우승자</h2><p id="champion-chips"></p><button id="new-game" class="primary">새 게임</button></div></div>
+      </section>
+    </main>
+    <script src="/socket.io/socket.io.js"></script>
+    <script type="module" src="/js/limitline.js"></script>
+  </body>
+</html>
