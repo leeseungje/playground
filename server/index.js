@@ -54,13 +54,24 @@ const server = http.createServer(async (req, res) => {
         const escape = (value) => String(value).replace(/[&<>\"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' })[char]);
         const title = `${roomTitle} · 홀덤 초대`;
         const description = `${roomTitle} 방에 초대합니다. 방 코드 ${code}`;
+        const image = new URL('/img/holdem-hero-v2.png', requestUrl.origin).href;
+        const schema = JSON.stringify({
+          '@context': 'https://schema.org',
+          '@type': 'Article',
+          headline: title,
+          name: roomTitle,
+          description,
+          url: requestUrl.href,
+          image,
+        }).replace(/</g, '\\u003c');
         const metadata = [
           '<meta property="og:type" content="website">',
           `<meta property="og:url" content="${escape(requestUrl.href)}">`,
           `<meta property="og:site_name" content="홀덤">`,
           `<meta property="og:title" content="${escape(title)}">`,
           `<meta property="og:description" content="${escape(description)}">`,
-          `<meta property="og:image" content="${escape(new URL('/img/holdem-hero-v2.png', requestUrl.origin).href)}">`,
+          `<meta property="og:image" content="${escape(image)}">`,
+          `<script type="application/ld+json">${schema}</script>`,
         ].join('\n    ');
         let html = body.toString('utf8').replace(/<title>[\s\S]*?<\/title>/i, `<title>${escape(title)}</title>`);
         html = html.replace('</head>', `    ${metadata}\n  </head>`);
