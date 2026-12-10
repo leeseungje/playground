@@ -71,7 +71,6 @@
         <a class="game" id="gRace" href="#"><span class="ico">🏇</span><b>사내 경마</b><small>마권 7종 · 실황 중계</small></a>
         <a class="game" id="gLiar" href="#"><span class="ico">🕵️</span><b>라이어 찾기</b><small>제시어 추리 파티 게임</small></a>
         <a class="game" id="gHwatu" href="#"><span class="ico">🎴</span><b>화투</b><small>섯다 · 고스톱 (2~10명)</small></a>
-        <a class="game" id="gLimitline" href="#"><span class="ico">◉</span><b>힛스테이</b><small>숫자 전략 · AI와 혼자서도 (최대 8명)</small></a>
       </div>
       <p class="note">
         회사 네트워크(사내망)에 연결된 PC에서만 들어갈 수 있어요.<br />
@@ -96,7 +95,6 @@
         document.getElementById('gRace').href = withPort(GAMES.race.port) + GAMES.race.path;
         document.getElementById('gLiar').href = withPort(GAMES.liar.port) + GAMES.liar.path;
         document.getElementById('gHwatu').href = withPort(GAMES.hwatu.port) + GAMES.hwatu.path;
-        document.getElementById('gLimitline').href = withPort(GAMES.limitline.port) + GAMES.limitline.path;
         document.getElementById('server').textContent = base;
 
         // 초대 링크로 들어오면 그 게임의 방으로 바로 보낸다

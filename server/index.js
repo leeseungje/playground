@@ -29,7 +29,8 @@ const MIME = {
 // ───────── 정적 파일 ─────────
 const server = http.createServer(async (req, res) => {
   try {
-    const urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    const requestUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    const urlPath = decodeURIComponent(requestUrl.pathname);
     const shared = urlPath.startsWith('/shared/');
     const baseDir = shared ? SHARED_DIR : PUBLIC_DIR;
     if (urlPath === '/race' || urlPath === '/liar' || urlPath === '/hwatu' || urlPath === '/limitline') {
@@ -44,7 +45,28 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(403).end();
       return;
     }
-    const body = await readFile(file);
+    let body = await readFile(file);
+    if (urlPath === '/' && path.extname(file) === '.html') {
+      const code = (requestUrl.searchParams.get('room') || '').toUpperCase();
+      if (/^[A-Z0-9]{4}$/.test(code)) {
+        const room = games.map(({ rooms }) => rooms.get(code)).find((candidate) => candidate && typeof candidate.roomTitle === 'string');
+        const roomTitle = room?.roomTitle || '자유 게임';
+        const escape = (value) => String(value).replace(/[&<>\"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' })[char]);
+        const title = `${roomTitle} · 홀덤 초대`;
+        const description = `${roomTitle} 방에 초대합니다. 방 코드 ${code}`;
+        const metadata = [
+          '<meta property="og:type" content="website">',
+          `<meta property="og:url" content="${escape(requestUrl.href)}">`,
+          `<meta property="og:site_name" content="홀덤">`,
+          `<meta property="og:title" content="${escape(title)}">`,
+          `<meta property="og:description" content="${escape(description)}">`,
+          `<meta property="og:image" content="${escape(new URL('/img/holdem-hero-v2.png', requestUrl.origin).href)}">`,
+        ].join('\n    ');
+        let html = body.toString('utf8').replace(/<title>[\s\S]*?<\/title>/i, `<title>${escape(title)}</title>`);
+        html = html.replace('</head>', `    ${metadata}\n  </head>`);
+        body = Buffer.from(html);
+      }
+    }
     res.writeHead(200, { 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache' });
     res.end(body);
   } catch {
@@ -233,7 +255,7 @@ attachGame(io.of('/liar'), {
 
 // 화투 (섯다·고스톱)
 attachGame(io.of('/hwatu'), {
-  makeRoom: (code, onChange) => new HwatuRoom(code, { onChange }),
+  makeRoom: (code, onChange, { practice, token }) => new HwatuRoom(code, { onChange, practiceOwner: practice === true ? token : null }),
   dispose: (room) => room.clearTimer(),
   handlers: {
     start: (room, pid) => room.start(pid),

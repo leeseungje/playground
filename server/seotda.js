@@ -117,11 +117,37 @@ export class SeotdaGame {
   setTurn(id) {
     this.turn = id;
     const p = this.room.player(id);
-    const ms = p?.connected ? this.room.settings.turnSec * 1000 : this.room.opt.awayMs;
+    const ms = p?.bot ? randomInt(650, 1_550) : p?.connected ? this.room.settings.turnSec * 1000 : this.room.opt.awayMs;
     this.room.later(ms, () => {
       const o = this.options(id);
-      if (o) this.act(id, { type: o.check != null ? 'check' : 'die' }, true);
+      if (!o) return;
+      if (p?.bot) this.act(id, this.botAction(id, o));
+      else this.act(id, { type: o.check != null ? 'check' : 'die' }, true);
     });
+  }
+
+  botAction(id, opts) {
+    const hand = this.hands.get(id) ?? [];
+    const rank = hand.length > 1 ? evalSeotda(hand).rank : (() => {
+      const month = Number(String(hand[0] ?? '').split('-')[0]);
+      return [1, 3, 8].includes(month) ? 360 : [4, 7, 9, 10].includes(month) ? 230 : 120;
+    })();
+    const mine = this.bets.get(id) ?? 0;
+    const toCall = Math.max(0, this.currentBet - mine);
+    const pressure = toCall / Math.max(this.ante, this.pot, 1);
+    const raises = ['max', 'half', 'ttadang', 'bbing'].filter((type) => opts[type] != null);
+    const roll = Math.random();
+
+    if (toCall > 0 && rank < 200 && pressure > 0.24 && roll < 0.7) return { type: 'die' };
+    if (toCall > 0 && rank < 400 && pressure > 0.58 && roll < 0.45) return { type: 'die' };
+    if (raises.length && rank >= 650 && roll < 0.55) {
+      const preferred = rank >= 800 && roll < 0.16 ? 'max' : opts.half != null ? 'half' : opts.ttadang != null ? 'ttadang' : raises.at(-1);
+      return { type: preferred };
+    }
+    if (opts.call != null) return { type: 'call' };
+    if (opts.check != null && opts.bbing != null && rank >= 500 && roll < 0.22) return { type: 'bbing' };
+    if (opts.check != null) return { type: 'check' };
+    return { type: 'die' };
   }
 
   act(id, msg, timeout = false) {

@@ -139,6 +139,13 @@ $('#createBtn').addEventListener('click', async () => {
   session.set('hwatu.code', res.code);
   history.replaceState(null, '', `/hwatu/?room=${res.code}`);
 });
+$('#practiceBtn').addEventListener('click', async () => {
+  if (!myName()) return lobbyError('닉네임을 입력해 주세요');
+  const res = await send('create', { name: myName(), token, practice: true, botCount: 1 });
+  if (res.error) return lobbyError(res.error);
+  session.set('hwatu.code', res.code);
+  history.replaceState(null, '', `/hwatu/?room=${res.code}&practice=1`);
+});
 $('#joinBtn').addEventListener('click', () => {
   const code = $('#codeInput').value.trim().toUpperCase();
   if (!myName()) return lobbyError('닉네임을 입력해 주세요');
@@ -459,7 +466,8 @@ const timerRing = () => el('svg:svg', { class: 'timer-ring', viewBox: '0 0 40 40
 // ───────── 렌더 ─────────
 function render() {
   const s = state;
-  $('#roomCode').textContent = s.code;
+  $('#roomCode').textContent = s.practice ? 'AI 연습' : s.code;
+  $('#copyBtn').classList.toggle('hidden', !!s.practice);
   const g = G();
   const modeName = s.settings.mode === 'seotda' ? '🎴 섯다' : '🌸 고스톱';
   const stake = s.settings.mode === 'seotda' ? `학교 ${fmt(s.settings.ante)}` : `점당 ${fmt(s.settings.pointChips)} · 조커 ${s.settings.jokers}장`;

@@ -34,8 +34,9 @@ const newId = () => randomBytes(6).toString('hex');
 const clampInt = (v, [lo, hi]) => Math.min(hi, Math.max(lo, Math.round(Number(v))));
 
 export class HwatuRoom {
-  constructor(code, { onChange = () => {}, schedule, now = () => Date.now(), options = {} } = {}) {
+  constructor(code, { onChange = () => {}, schedule, now = () => Date.now(), options = {}, practiceOwner = null } = {}) {
     this.code = code;
+    this.practiceOwner = practiceOwner;
     this.opt = { ...HWATU_DEFAULTS, ...options };
     this.settings = {
       mode: 'seotda',
@@ -112,7 +113,7 @@ export class HwatuRoom {
     return !!h && h.connected;
   }
   pickHost() {
-    this.hostId = this.players.find((p) => p.connected)?.id ?? null;
+    this.hostId = this.players.find((p) => p.connected && !p.bot)?.id ?? null;
   }
   inGame(id) {
     return !!this.game && this.game.phase !== 'result' && this.game.order.includes(id);
@@ -140,7 +141,8 @@ export class HwatuRoom {
   }
 
   // ───────── 입장·퇴장 ─────────
-  join({ token, name, socketId }) {
+  join({ token, name, socketId, bot = false }) {
+    if (this.practiceOwner && !bot && token !== this.practiceOwner) return { error: 'AI 연습 테이블은 만든 사람만 입장할 수 있어요' };
     let p = this.players.find((x) => x.token === token);
     if (p) {
       this.cancelDrop(p);
@@ -171,6 +173,7 @@ export class HwatuRoom {
       best: back?.best ?? 0,
       connected: true,
       socketId,
+      bot,
     };
     this.players.push(p);
     if (!this.hostConnected()) this.hostId = p.id;
@@ -178,6 +181,13 @@ export class HwatuRoom {
     if (this.game && this.game.phase !== 'result') this.say(`${p.name}님이 들어왔어요. 다음 판부터 같이해요.`);
     this.changed();
     return { player: p };
+  }
+
+  startPractice() {
+    if (!this.practiceOwner || this.players.length !== 1 || this.settings.mode !== 'seotda') return;
+    const { player } = this.join({ token: newId(), name: 'AI 상대', socketId: null, bot: true });
+    if (!player) return;
+    this.start(this.hostId);
   }
 
   disconnect(socketId) {
@@ -227,6 +237,7 @@ export class HwatuRoom {
   // ───────── 방장 ─────────
   updateSettings(id, patch = {}) {
     if (id !== this.hostId) return { error: '방장만 바꿀 수 있어요' };
+    if (this.practiceOwner && patch.mode !== undefined && patch.mode !== 'seotda') return { error: 'AI 연습은 섯다 모드만 지원해요' };
     if (this.game && this.game.phase !== 'result') return { error: '판이 끝난 뒤에 바꿀 수 있어요' };
     if (this.pendingReplay) return { error: '재경기가 끝난 뒤에 바꿀 수 있어요' };
     const s = { ...this.settings };
@@ -427,6 +438,7 @@ export class HwatuRoom {
       code: this.code,
       me: id,
       hostId: this.hostId,
+      practice: !!this.practiceOwner,
       running: this.running,
       settings: this.settings,
       limits: SETTING_LIMITS,
@@ -435,7 +447,7 @@ export class HwatuRoom {
       msLeft: this.phaseEndsAt ? Math.max(0, this.phaseEndsAt - now) : 0,
       msTotal: this.phaseEndsAt ? this.phaseTotal : 0,
       nagari: this.nagari,
-      players: this.players.map((p) => ({ id: p.id, name: p.name, chips: p.chips, connected: p.connected, wins: p.wins, played: p.played, rebuys: p.rebuys, best: p.best })),
+      players: this.players.map((p) => ({ id: p.id, name: p.name, chips: p.chips, connected: p.connected, bot: !!p.bot, wins: p.wins, played: p.played, rebuys: p.rebuys, best: p.best })),
       game: this.game ? this.game.view(id) : null,
       fx: this.fx,
       history: this.history,

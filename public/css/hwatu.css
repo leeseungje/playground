@@ -11,6 +11,8 @@ body.hwatu-page {
 .hw-mark { background: linear-gradient(145deg, #ff6b5e, #a8101f); color: #fff; font-family: 'Noto Serif KR', serif; font-weight: 900; }
 .hw-lobby { background: radial-gradient(ellipse 70% 60% at 50% 45%, #3f5f39 0%, #26391f 55%, #120d0c 100%); }
 .hw-lobby .lobby-card { border-color: rgba(232, 71, 63, 0.35); }
+#practiceBtn { margin-top: 8px; border-color: rgba(243, 195, 79, 0.55); background: linear-gradient(135deg, rgba(243, 195, 79, 0.16), rgba(26, 48, 31, 0.9)); }
+#practiceBtn:hover { border-color: var(--gold); box-shadow: 0 0 22px rgba(243, 195, 79, 0.2); }
 .game-switches { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; }
 .game-switch { color: var(--muted); font-size: 13px; text-decoration: none; }
 .game-switch:hover { color: var(--text); }
@@ -496,11 +498,17 @@ body.skin-back .hwc.seotda-flip::before { background-image: url('/img/doguri/bac
 .hd-fig.wink .hd-eye.r { opacity: 0; }
 .hd-fig.wink .hd-wink { opacity: 1; }
 .hd-fig.wink .hd-svg, .hd-fig.happy .hd-svg { animation: hdBob 0.5s ease-in-out 2; }
+.hd-fig.jihun .hd-svg { filter: drop-shadow(0 5px 10px rgba(0, 0, 0, 0.42)); animation: hdJihoonIdle 3.4s ease-in-out infinite; }
+.hd-fig.jihun.dealing .hd-svg { animation: hdJihoonDeal 0.48s ease-in-out 2; }
+.hd-fig.jihun.happy .hd-svg, .hd-fig.jihun.wink .hd-svg { animation: hdBob 0.5s ease-in-out 2; }
+.hd-fig.jihun .hd-name { box-shadow: 0 0 14px rgba(243, 195, 79, 0.22); }
 .hd-arm { transform-origin: 112px 134px; transition: transform 0.2s; }
 .hd-fig.dealing .hd-arm { animation: hdDeal 0.24s ease-in-out infinite alternate; }
 @keyframes hdBlink { 0%, 94%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.1); } }
 @keyframes hdDeal { from { transform: rotate(0deg); } to { transform: rotate(-16deg) translate(-4px, -3px); } }
 @keyframes hdBob { 50% { transform: translateY(-5px) rotate(-1.5deg); } }
+@keyframes hdJihoonIdle { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-2px) rotate(0.6deg); } }
+@keyframes hdJihoonDeal { 0%, 100% { transform: translateY(0) rotate(0); } 35% { transform: translateY(-5px) rotate(-2deg); } 70% { transform: translateY(1px) rotate(1deg); } }
 @keyframes hdPhotoIdle { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-2px) scale(1.008); } }
 @keyframes hdPhotoDeal { 0%, 100% { transform: translate(0, 0) rotate(0); } 38% { transform: translate(3px, 2px) rotate(2deg) scale(0.99); } 72% { transform: translate(1px, -1px) rotate(-1deg); } }
 @keyframes hdPhotoHappy { 0%, 100% { transform: translateY(0) scale(1); } 38% { transform: translateY(-7px) scale(1.025); } 72% { transform: translateY(1px) scale(0.995); } }

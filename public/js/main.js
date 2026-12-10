@@ -3,7 +3,7 @@ import { $, el, fmt, toast, session, storage } from './util.js';
 import { createTable } from './table.js';
 import { createActions } from './actions.js';
 import { createPanels, openSettings, celebrate, modal } from './panels.js';
-import { copyInvite, pagesInvite } from './invite.js';
+import { copyInvite } from './invite.js';
 import { isMuted, setMuted, setTableMusicActive, play } from './sound.js';
 
 // ───────── 플레이어 토큰 (탭마다 다른 플레이어, 새로고침하면 같은 자리) ─────────
@@ -264,7 +264,7 @@ function renderKick() {
   );
 }
 
-$('#copyBtn').addEventListener('click', () => copyInvite(pagesInvite('holdem', state.code)));
+$('#copyBtn').addEventListener('click', () => copyInvite(inviteUrl()));
 $('#startBtn').addEventListener('click', async () => {
   const r = await send('start');
   if (r.error) toast(r.error, 'error');

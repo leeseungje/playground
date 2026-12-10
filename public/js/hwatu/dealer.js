@@ -101,21 +101,25 @@ function figureM() {
       'defs',
       {},
       grad(`${p}-skin`, [['0', '#f8dcc4'], ['1', '#ebc2a0']]),
-      grad(`${p}-hair`, [['0', '#3a3140'], ['0.55', '#15121a'], ['1', '#07060a']], { x1: 0, y1: 0, x2: 1, y2: 1 }),
-      grad(`${p}-suit`, [['0', '#262833'], ['1', '#0c0d11']]),
+      grad(`${p}-hair`, [['0', '#4a3b3b'], ['0.55', '#17151a'], ['1', '#07090c']], { x1: 0, y1: 0, x2: 1, y2: 1 }),
+      grad(`${p}-suit`, [['0', '#235c4d'], ['0.55', '#12372f'], ['1', '#071d1a']]),
       grad(`${p}-back`, [['0', '#e0262f'], ['1', '#8f0d18']], { x1: 0, y1: 0, x2: 1, y2: 1 }),
       rgrad(`${p}-iris`, [['0', '#6a4632'], ['0.7', '#33201a'], ['1', '#150c09']]),
       rgrad(`${p}-glow`, [['0', '#fff7e8', 0.55], ['1', '#fff7e8', 0]], { cx: 0.5, cy: 0.4, r: 0.6 }),
     ),
     s('ellipse', { cx: 80, cy: 70, rx: 70, ry: 66, fill: `url(#${p}-glow)` }),
-    // 정장 + 단추 하나 푼 셔츠
+    // 짙은 에메랄드 재킷과 버건디 타이
     s('path', { d: 'M6 176 C8 140 30 120 58 114 L102 114 C130 120 152 140 154 176Z', fill: `url(#${p}-suit)` }),
     s('path', { d: 'M60 114 L80 150 L100 114 L92 110 L80 126 L68 110Z', fill: '#f8f6f2' }),
-    s('path', { d: 'M74.5 122 L80 134 L85.5 122 L80 126Z', fill: '#e2b593' }),
-    s('path', { d: 'M58 114 L80 158 L66 120 L52 118Z', fill: '#191a20' }),
-    s('path', { d: 'M102 114 L80 158 L94 120 L108 118Z', fill: '#191a20' }),
-    line('M58 114 L80 158 M102 114 L80 158', '#3a3c47', 1),
-    s('path', { d: 'M112 134 L124 132 L122 140 L113 141Z', fill: '#c8102e' }),
+    s('path', { d: 'M74 119 L86 119 L84 132 L80 138 L76 132Z', fill: '#8f1d32' }),
+    s('path', { d: 'M77.5 136 L82.5 136 L85 154 L80 160 L75 154Z', fill: '#6f1528' }),
+    s('path', { d: 'M58 114 L80 158 L66 120 L52 118Z', fill: '#0a2723' }),
+    s('path', { d: 'M102 114 L80 158 L94 120 L108 118Z', fill: '#0a2723' }),
+    line('M58 114 L80 158 M102 114 L80 158', '#d4b56d', 1.35, { opacity: 0.86 }),
+    s('path', { d: 'M112 134 L124 132 L122 140 L113 141Z', fill: '#d8b762' }),
+    s('circle', { cx: 116.5, cy: 136.2, r: 1.35, fill: '#f9e6a0' }),
+    s('circle', { cx: 81, cy: 164, r: 1.8, fill: '#d6b65f' }),
+    s('circle', { cx: 81, cy: 171, r: 1.8, fill: '#d6b65f' }),
     // 목
     s('path', { d: 'M70 96 L90 96 L90 114 L80 123 L70 114Z', fill: '#e6b896' }),
     s('path', { d: 'M70 101 Q80 108 90 101 L90 97 L70 97Z', fill: '#d6a07e', opacity: 0.65 }),
@@ -125,7 +129,7 @@ function figureM() {
     s('path', { d: 'M53 60 C46.5 56 45.5 70 52 74Z', fill: '#e8b998' }),
     s('path', { d: 'M107 60 C113.5 56 114.5 70 108 74Z', fill: '#e8b998' }),
     // 얼굴 (갸름한 턱선)
-    s('path', { d: 'M53 58 C53 36 107 36 107 58 C107 80 100 94 87 101 C83 103 77 103 73 101 C60 94 53 80 53 58Z', fill: `url(#${p}-skin)` }),
+    s('path', { d: 'M53 58 C53 36 107 36 107 58 C107 80 100 94 87 101 C83 103 77 103 73 101 C60 94 53 80 53 58Z', fill: `url(#${p}-skin)`, stroke: '#d09e7c', 'stroke-width': 0.7 }),
     s('path', { d: 'M56 74 C59 87 66 96 74 100 C66 99 57 90 56 74Z', fill: '#d9a682', opacity: 0.45 }),
     s('path', { d: 'M104 74 C101 87 94 96 86 100 C94 99 103 90 104 74Z', fill: '#d9a682', opacity: 0.45 }),
     // 쉼표머리 (볼륨 있게 넘긴 앞머리)
@@ -133,6 +137,7 @@ function figureM() {
     s('path', { d: 'M52.5 58 L53.5 71 L56.5 64Z', fill: '#15121a' }),
     s('path', { d: 'M107.5 58 L106.5 71 L103.5 64Z', fill: '#15121a' }),
     s('path', { d: 'M70.5 55 C68 61 70.5 66.5 75.5 65.5 C72.5 64.5 71 60.5 72.5 56Z', fill: `url(#${p}-hair)` }),
+    line('M65 28 C75 21 94 22 104 31', '#d4b69c', 1.5, { opacity: 0.45 }),
     line('M62 38 C72 31 88 30 100 36', '#6b5a7a', 1.4, { opacity: 0.55 }),
     line('M66 44 C74 38 86 37 96 41', '#6b5a7a', 1, { opacity: 0.4 }),
     // 눈썹 (곧고 또렷하게)
@@ -146,7 +151,7 @@ function figureM() {
     line('M79.4 64 L78.2 76.6 Q80.6 78.8 83.2 77.2', '#c48d6a', 1.4),
     line('M81 64.5 L80.4 75', '#fff3e6', 1.1, { opacity: 0.55 }),
     // 입 (옅은 미소)
-    s('path', { class: 'hd-mouth', d: 'M73 87.2 Q80 90.6 87.4 86.2', stroke: '#a3584c', 'stroke-width': 2, fill: 'none', 'stroke-linecap': 'round' }),
+    s('path', { class: 'hd-mouth', d: 'M72.5 87 Q80 91.5 87.5 86.8', stroke: '#974d44', 'stroke-width': 2.1, fill: 'none', 'stroke-linecap': 'round' }),
     line('M76.5 90.6 Q80 92 83.5 90.6', '#c98a78', 1, { opacity: 0.6 }),
     s('path', { class: 'hd-smile', d: 'M72 85.4 Q80 95 88.6 84.6 Q80 89.4 72 85.4Z', fill: '#fff', stroke: '#a3584c', 'stroke-width': 1.4 }),
     arm(p, `url(#${p}-suit)`, '#ebc2a0'),
@@ -181,6 +186,7 @@ export function createDealer() {
   const fig = el('div', { class: 'hd-fig' });
   const draw = () => {
     fig.classList.toggle('has-photo', who === 'sua');
+    fig.classList.toggle('jihun', who === 'jihun');
     const portrait = who === 'sua'
       ? el('div', { class: 'hd-photo', 'aria-hidden': 'true' })
       : null;
