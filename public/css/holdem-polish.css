@@ -1,4 +1,13 @@
 /* Lobby and table finish */
+.rebuy-policy {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 12px 0;
+}
+.rebuy-policy input { grid-row: span 2; }
+.rebuy-policy small { color: var(--muted, #9aa8a2); }
 .lobby {
   background: radial-gradient(ellipse at 24% 32%, #22382d, transparent 62%), #101613;
 }

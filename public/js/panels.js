@@ -245,11 +245,18 @@ export function openSettings(state, { send }) {
         },
       },
       m === 'cash' ? '자유 게임' : '토너먼트',
-      el('small', {}, m === 'cash' ? '칩을 다 잃으면 다시 받을 수 있어요' : '시작 칩을 다 쓰면 탈락, 최후의 1인이 우승'),
+      el('small', {}, m === 'cash' ? '부활 허용 설정에 따라 칩을 다시 받을 수 있어요' : '시작 칩을 다 쓰면 탈락, 최후의 1인이 우승'),
     ),
   );
   const blindUp = field('블라인드 상승 주기 (판)', 'blindUpHands', s.blindUpHands, lim.blindUpHands, '이 판 수마다 블라인드가 한 단계 올라요. 0이면 오르지 않아요');
   blindUp.classList.toggle('hidden', mode !== 'tournament');
+  const rebuyToggle = el('input', { type: 'checkbox', checked: s.rebuyEnabled !== false, disabled: locked });
+  const rebuyLimitField = field('부활 횟수 (0은 무제한)', 'rebuyLimit', s.rebuyLimit, lim.rebuyLimit);
+  const rebuyLimitInput = rebuyLimitField.querySelector('input');
+  rebuyLimitInput.disabled = locked || !rebuyToggle.checked;
+  rebuyToggle.addEventListener('change', () => {
+    rebuyLimitInput.disabled = locked || !rebuyToggle.checked;
+  });
   const musicToggle = el('input', { type: 'checkbox', checked: isTableMusicEnabled() });
   musicToggle.addEventListener('change', () => setTableMusicEnabled(musicToggle.checked));
   const form = el(
@@ -262,9 +269,10 @@ export function openSettings(state, { send }) {
       field('시작 칩', 'startChips', s.startChips, lim.startChips),
       field('빅블라인드', 'bigBlind', s.bigBlind, lim.bigBlind, `스몰블라인드는 자동으로 절반이에요`),
       field('차례 제한 시간 (초)', 'turnSec', s.turnSec, lim.turnSec),
-      field('부활 횟수 (0은 무제한)', 'rebuyLimit', s.rebuyLimit, lim.rebuyLimit),
+      rebuyLimitField,
       blindUp,
     ),
+    el('label', { class: 'rebuy-policy' }, rebuyToggle, el('span', {}, '부활 허용'), el('small', {}, '끄면 칩을 모두 써도 부활할 수 없고, 외상 요청을 이용할 수 있어요.')),
     locked ? el('p', { class: 'muted' }, !isHost ? '방장만 바꿀 수 있어요.' : state.tourney.active ? '토너먼트가 끝난 뒤에 바꿀 수 있어요.' : '이번 판이 끝난 뒤에 바꿀 수 있어요.') : null,
     el('label', { class: 'table-music-setting' }, musicToggle, '배경음악'),
     el('div', { class: 'modal-actions' }, el('button', { type: 'button', class: 'btn ghost', onclick: () => close() }, '닫기'), locked ? null : el('button', { type: 'submit', class: 'btn primary' }, '저장')),
@@ -272,6 +280,7 @@ export function openSettings(state, { send }) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(form));
+    data.rebuyEnabled = rebuyToggle.checked;
     const r = await send('settings', { ...data, mode });
     if (r.error) return toast(r.error, 'error');
     toast('설정을 저장했어요');

@@ -73,12 +73,12 @@ export function createDealer() {
   const bubble = el('div', { class: 'dealer-bubble', role: 'status', 'aria-live': 'polite' }, bubbleText);
   const portrait = el('img', {
     class: 'dealer-portrait',
-    src: '/img/holdem-dealer-woman.png',
+    src: '/img/holdem-dealer-muse.png',
     alt: '',
     onload: () => portrait.parentElement?.classList.add('has-portrait'),
   });
   const faces = el('img', {
-    src: '/img/holdem-dealer-expressions.png',
+    src: '/img/holdem-dealer-muse-expressions.png',
     alt: '',
     onload: () => faces.parentElement?.classList.add('ready'),
   });

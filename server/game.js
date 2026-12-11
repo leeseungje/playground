@@ -8,6 +8,7 @@ export const DEFAULTS = {
   bigBlind: 20,
   turnSec: 30, // 자기 차례 제한 시간
   mode: 'cash', // cash: 칩 다시 받기 가능 / tournament: 블라인드가 오르고 마지막 1명이 우승
+  rebuyEnabled: true,
   rebuyLimit: 0,
   blindUpHands: 8, // 토너먼트에서 몇 판마다 블라인드가 오르는지 (0이면 오르지 않음: 시작 칩을 다 쓰면 탈락만)
   awayTurnMs: 5_000, // 접속이 끊긴 사람 차례
@@ -58,6 +59,7 @@ export class Room {
       bigBlind: this.opt.bigBlind,
       turnSec: this.opt.turnSec,
       mode: this.opt.mode,
+      rebuyEnabled: this.opt.rebuyEnabled !== false,
       blindUpHands: this.opt.blindUpHands,
       rebuyLimit: this.opt.rebuyLimit,
     };
@@ -215,7 +217,7 @@ export class Room {
 
   canBorrow(player) {
     return !!player && player.connected && !player.leaving && !player.spectator && this.settings.mode === 'cash' &&
-      this.settings.rebuyLimit > 0 && player.rebuys >= this.settings.rebuyLimit && player.chips === 0 &&
+      (!this.settings.rebuyEnabled || (this.settings.rebuyLimit > 0 && player.rebuys >= this.settings.rebuyLimit)) && player.chips === 0 &&
       !this.handLive() && !this.loans.has(player.token) &&
       ![...this.loanRequests.values()].some((request) => request.borrowerToken === player.token);
   }
@@ -556,6 +558,7 @@ export class Room {
     const p = this.player(playerId);
     if (!p) return { error: '플레이어를 찾을 수 없어요' };
     if (this.settings.mode === 'tournament') return { error: '토너먼트에서는 칩을 다시 받을 수 없어요' };
+    if (!this.settings.rebuyEnabled) return { error: '이 방에서는 부활할 수 없어요' };
     if (this.settings.rebuyLimit > 0 && p.rebuys >= this.settings.rebuyLimit) return { error: '부활 횟수 제한에 도달했어요' };
     if (p.chips > 0) return { error: '칩이 남아 있을 때는 다시 받을 수 없어요' };
     const seat = this.seatOf(playerId);
@@ -623,6 +626,9 @@ export class Room {
     if (this.handLive()) return { error: '판이 끝난 뒤에 바꿀 수 있어요' };
     if (this.tourney.active) return { error: '토너먼트 중에는 설정을 바꿀 수 없어요' };
     const s = { ...this.settings };
+    if (patch.rebuyEnabled !== undefined) {
+      s.rebuyEnabled = patch.rebuyEnabled === true || patch.rebuyEnabled === 'true' || patch.rebuyEnabled === 'on';
+    }
     for (const k of Object.keys(SETTING_LIMITS)) {
       if (patch[k] === undefined) continue;
       const v = Number(patch[k]);
@@ -1125,24 +1131,26 @@ export class Room {
     for (const s of alive) h.revealed.add(s.id);
     const best = new Map(alive.map((s) => [s.id, bestHand([...s.hole, ...h.board])]));
 
-    // 사이드팟 계산
-    const remaining = h.seats.map((s) => ({ s, amt: s.total }));
+    // 기여 금액의 각 경계마다 팟을 나눈다. 접힌 플레이어의 칩도 팟에는 남지만,
+    // 해당 팟의 수령 자격에서는 제외한다. 마지막 단독 초과분만 반환한다.
     const pots = [];
-    for (;;) {
-      const contenders = remaining.filter((x) => x.amt > 0 && !x.s.folded);
-      if (contenders.length === 0) {
-        const left = remaining.reduce((a, x) => a + x.amt, 0);
-        if (left > 0 && pots.length) pots[pots.length - 1].amount += left;
-        break;
+    const levels = [...new Set(h.seats.map((s) => s.total).filter((amount) => amount > 0))].sort((a, b) => a - b);
+    let previousLevel = 0;
+    for (const level of levels) {
+      const contributors = h.seats.filter((s) => s.total >= level);
+      const amount = (level - previousLevel) * contributors.length;
+      const eligible = contributors.filter((s) => !s.folded);
+      previousLevel = level;
+
+      if (eligible.length === 0) {
+        if (pots.length) pots[pots.length - 1].amount += amount;
+        continue;
       }
-      const level = Math.min(...contenders.map((x) => x.amt));
-      let amount = 0;
-      for (const x of remaining) {
-        const take = Math.min(x.amt, level);
-        amount += take;
-        x.amt -= take;
+      if (contributors.length === 1) {
+        pots.push({ amount, eligible, returned: true });
+        continue;
       }
-      pots.push({ amount, eligible: contenders.map((x) => x.s) });
+      pots.push({ amount, eligible, returned: false });
     }
 
     // 버튼 왼쪽부터 순서 (나머지 칩 배분용)
@@ -1152,7 +1160,7 @@ export class Room {
     const returns = {}; // 아무도 받지 않은 베팅(혼자만 걸린 팟)은 '이긴 것'이 아니라 돌려받은 것
     const potResults = [];
     for (const pot of pots) {
-      if (pot.eligible.length === 1) {
+      if (pot.returned) {
         const only = pot.eligible[0];
         only.p.chips += pot.amount;
         returns[only.id] = (returns[only.id] || 0) + pot.amount;
@@ -1177,7 +1185,7 @@ export class Room {
         w.p.chips += win;
         payouts[w.id] = (payouts[w.id] || 0) + win;
       }
-      potResults.push({ amount: pot.amount, winners: winners.map((w) => w.id) });
+      potResults.push({ amount: pot.amount, winners: winners.map((w) => w.id), eligible: pot.eligible.map((s) => s.id) });
     }
 
     const hands = {};
@@ -1376,7 +1384,7 @@ export class Room {
         msLeft: Math.max(0, v.endsAt - now),
       })),
       practice: !!this.practiceOwner,
-      canRebuy: !!me && this.settings.mode === 'cash' && me.chips === 0 && !(mySeat && h.street !== 'done') && (!this.settings.rebuyLimit || me.rebuys < this.settings.rebuyLimit),
+      canRebuy: !!me && this.settings.mode === 'cash' && this.settings.rebuyEnabled && me.chips === 0 && !(mySeat && h.street !== 'done') && (!this.settings.rebuyLimit || me.rebuys < this.settings.rebuyLimit),
       canRequestLoan: this.canBorrow(me),
       loanOptions: this.canBorrow(me) ? this.players.filter((p) => p.id !== playerId && p.connected && !p.leaving && p.chips >= this.settings.bigBlind).map(({ id, name, chips }) => ({ id, name, chips })) : [],
       outgoingLoanRequest: [...this.loanRequests.values()].find((request) => request.borrowerToken === me?.token) ?? null,
