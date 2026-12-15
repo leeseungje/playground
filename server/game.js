@@ -448,7 +448,10 @@ export class Room {
     }
     if (!this.seatOf(playerId) || !this.handLive()) this.removePlayer(playerId);
     if (this.hostId === playerId) this.pickNewHost();
-    if (!this.handLive()) this.checkTourneyEnd();
+    if (!this.handLive()) {
+      this.openCoffeeVote();
+      this.checkTourneyEnd();
+    }
     this.changed();
   }
 
@@ -566,26 +569,21 @@ export class Room {
   }
 
   openCoffeeVote() {
-    this.coffeeVote = null;
-    if (!this.settings.coffeeBetEnabled) return;
+    if (this.coffeeVote || !this.settings.coffeeBetEnabled) return;
     const humanEntrants = (this.tourney.entrantPlayers ?? []).filter((entry) => !entry.bot);
-    const humanTokens = new Set(humanEntrants.map((entry) => entry.token));
-    const humanPlaces = this.tourney.places.filter((place) => {
-      const entrant = humanEntrants.find((entry) => entry.id === place.id);
-      return entrant && this.players.some((p) => p.token === entrant.token && !p.leaving);
-    });
+    if (!humanEntrants.length) return;
+    const humanIds = new Set(humanEntrants.map((entry) => entry.id));
+    const humanPlaces = this.tourney.places.filter((place) => humanIds.has(place.id));
+    const allHumansPlaced = humanEntrants.every((entry) => humanPlaces.some((place) => place.id === entry.id));
+    if (this.tourney.active && !allHumansPlaced) return;
     const lastHuman = humanPlaces.reduce((last, place) => !last || place.place > last.place ? place : last, null);
     if (!lastHuman) return;
-    const lastPlace = this.tourney.places.reduce((last, place) => !last || place.place > last.place ? place : last, null);
-    const aiLast = lastPlace?.id !== lastHuman.id;
     const participants = humanEntrants
-      .filter((entry) => humanTokens.has(entry.token) && this.players.some((p) => p.token === entry.token && !p.leaving))
+      .filter((entry) => this.players.some((p) => p.token === entry.token && !p.leaving))
       .map(({ id, token, name }) => ({ id, token, name }));
     if (!participants.length) return;
-    this.coffeeVote = { loserName: lastHuman.name, aiLast, participants, votes: new Map(), status: 'open' };
-    this.say(aiLast
-      ? `AI가 꼴찌예요. 가장 낮은 순위의 사람 ${lastHuman.name}님이 커피 주문을 맡아요.`
-      : `${lastHuman.name}님이 꼴찌예요. 사람 참가자들이 커피 주문에 투표해 주세요.`);
+    this.coffeeVote = { loserName: lastHuman.name, participants, votes: new Map(), status: 'open' };
+    this.say(`사람 참가자 중 꼴찌는 ${lastHuman.name}님이에요. 커피 주문에 투표해 주세요.`);
   }
 
   voteCoffee(playerId, order = {}) {
@@ -1348,6 +1346,7 @@ export class Room {
     }
 
     for (const p of [...this.players]) if (p.leaving) this.removePlayer(p.id);
+    this.openCoffeeVote();
     this.checkTourneyEnd();
     if (!this.hostConnected()) this.pickNewHost();
     if (this.running) {
@@ -1441,7 +1440,6 @@ export class Room {
       coffeeVote: this.coffeeVote ? {
         status: this.coffeeVote.status,
         loserName: this.coffeeVote.loserName,
-        aiLast: this.coffeeVote.aiLast,
         total: this.coffeeVote.participants.length,
         voted: this.coffeeVote.votes.size,
         canVote: !!me && this.coffeeVote.status === 'open' && this.coffeeVote.participants.some((entry) => entry.token === me.token),

@@ -97,7 +97,7 @@ export function createCoffeeVote(root, { send }) {
       collapseButton,
     ),
     el('p', { class: 'coffee-loser-callout' }, el('span', { class: 'coffee-loser-label' }, '오늘 주문 담당'), el('strong', { id: 'coffeeLoserName' }), payerReason),
-    el('p', { class: 'coffee-vote-guide' }, '각자 마실 커피 한 잔을 고르세요. AI는 순위에만 참여하고, 사람 주문만 집계됩니다.'),
+    el('p', { class: 'coffee-vote-guide' }, '각자 마실 커피 한 잔을 고르세요. 사람 참가자의 순위가 정해지면 바로 투표가 열립니다.'),
     status,
     totalLine,
     menuTally,
@@ -186,9 +186,7 @@ export function createCoffeeVote(root, { send }) {
       entry.order ? el('small', {}, optionSummary(entry.order.options)) : null,
     )));
     status.textContent = vote.status === 'complete' ? '모든 참가자가 투표했습니다.' : '메뉴를 고르고 투표해 주세요.';
-    doneMessage.textContent = vote.aiLast
-      ? 'AI가 꼴찌라 가장 낮은 순위의 사람이 주문 담당입니다. 이 목록대로 주문하면 됩니다.'
-      : '사람 참가자들의 주문이 모였습니다. 이 목록대로 주문하면 됩니다.';
+    doneMessage.textContent = '사람 참가자들의 주문이 모였습니다. 이 목록대로 주문하면 됩니다.';
     doneMessage.classList.toggle('hidden', vote.status !== 'complete');
     form.classList.toggle('hidden', !vote.canVote);
     submitButton.textContent = vote.myVote ? '주문 투표 수정' : '내 주문 투표';
@@ -221,7 +219,7 @@ export function createCoffeeVote(root, { send }) {
     }
     currentVote = vote;
     dialog.querySelector('#coffeeLoserName').textContent = vote.loserName;
-    payerReason.textContent = vote.aiLast ? 'AI가 꼴찌라 사람 중 가장 낮은 순위예요.' : '꼴찌라 주문을 맡아 주세요.';
+    payerReason.textContent = '사람 참가자 중 꼴찌라 주문을 맡아 주세요.';
     renderDraft();
     renderVoteResults(vote);
     renderVisibility();
