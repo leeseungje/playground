@@ -924,6 +924,22 @@ input:focus { border-color: var(--gold); }
 .emoji-btn { font-size: 22px; background: none; border: 0; cursor: pointer; border-radius: 8px; padding: 4px; transition: transform 0.12s; }
 .emoji-btn:hover { transform: scale(1.25); background: rgba(255, 255, 255, 0.06); }
 .chat-form { display: flex; gap: 6px; padding: 8px 10px 12px; }
+.coffee-panel-body { overflow-y: auto; padding: 12px; }
+.coffee-panel-payer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 12px; border: 1px solid #d4f27b44; border-radius: 9px; background: #d4f27b0d; }
+.coffee-panel-payer small { color: var(--muted); font-size: 10px; }
+.coffee-panel-payer strong { color: var(--lime); font-size: 13px; }
+.coffee-panel-total { margin: 9px 0; color: var(--muted); font-size: 11px; }
+.coffee-panel-orders { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.coffee-panel-orders li { display: grid; gap: 4px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: #ffffff05; }
+.coffee-panel-orders li > div, .coffee-panel-count > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.coffee-panel-orders strong, .coffee-panel-count strong { color: var(--text); font-size: 11px; }
+.coffee-panel-orders span, .coffee-panel-count b { color: var(--lime); font-size: 10px; }
+.coffee-panel-orders small, .coffee-panel-count small { color: var(--muted); font-size: 10px; }
+.coffee-panel-counts { display: grid; gap: 7px; margin-top: 16px; }
+.coffee-panel-counts h3 { margin: 0 0 2px; color: var(--text); font-size: 12px; }
+.coffee-panel-count { display: grid; gap: 4px; padding: 9px 10px; border-radius: 8px; background: #ffffff07; }
+.coffee-vote-root:not(.hidden) { pointer-events: none; }
+.coffee-vote-root .coffee-vote-overlay:not(.hidden), .coffee-vote-root .coffee-vote-reopen:not(.hidden) { pointer-events: auto; }
 .chat-input { flex: 1; min-width: 0; height: 36px !important; }
 .history-list, .log-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .hist { padding: 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }

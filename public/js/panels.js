@@ -9,6 +9,7 @@ export function createPanels(root, { send }) {
   let unread = 0;
   const tabs = [
     ['chat', '채팅'],
+    ['coffee', '커피'],
     ['history', '기록'],
     ['rank', '순위'],
     ['log', '딜러'],
@@ -44,6 +45,8 @@ export function createPanels(root, { send }) {
     'chat',
     el('div', { class: 'panel-body chat' }, chatList, emojiRow, el('div', { class: 'chat-form' }, chatInput, el('button', { class: 'btn small', onclick: sendChat }, '보내기'))),
   );
+  const coffeeBody = el('div', { class: 'panel-body coffee-panel-body' });
+  bodies.set('coffee', coffeeBody);
   const historyList = el('ol', { class: 'history-list' });
   bodies.set('history', el('div', { class: 'panel-body' }, historyList));
   const rankBody = el('div', { class: 'rank' });
@@ -120,6 +123,48 @@ export function createPanels(root, { send }) {
         ),
       );
     }
+  }
+
+  const coffeeTypes = { americano: '아메리카노', ethiopia: '에티오피아', decaf: '디카페인' };
+  const coffeeOptions = {
+    lessHot: '덜 뜨겁게', extraShot: '샷 추가', waterLess: '물 조금', waterMore: '물 많이', light: '연하게',
+    iceMore: '얼음 많이', noIce: '얼음 빼고', iceLess: '얼음 조금',
+  };
+  const coffeeTitle = (order) => `${order.temperature === 'ice' ? '아이스' : '핫'} ${coffeeTypes[order.type] ?? '커피'} ${String(order.size).toUpperCase()}`;
+  const coffeeOptionText = (options) => options?.length ? options.map((option) => coffeeOptions[option] ?? option).join(' · ') : '옵션 없음';
+  function renderCoffee() {
+    const vote = state.coffeeVote;
+    const coffeeTab = tabBtns.get('coffee');
+    coffeeTab.classList.toggle('hidden', vote?.status !== 'complete');
+    if (tab === 'coffee' && vote?.status !== 'complete') select('chat');
+    if (!vote || vote.status !== 'complete') {
+      coffeeBody.replaceChildren(el('p', { class: 'empty' }, '투표가 끝나면 커피 주문 목록이 여기에 표시됩니다.'));
+      return;
+    }
+    const ordered = vote.votes.filter((entry) => entry.order);
+    const grouped = new Map();
+    for (const entry of ordered) {
+      const key = `${entry.order.type}|${entry.order.temperature}|${entry.order.size}`;
+      const item = grouped.get(key) ?? { title: coffeeTitle(entry.order), count: 0, options: new Map() };
+      item.count++;
+      for (const option of entry.order.options ?? []) item.options.set(option, (item.options.get(option) ?? 0) + 1);
+      grouped.set(key, item);
+    }
+    coffeeBody.replaceChildren(
+      el('div', { class: 'coffee-panel-payer' }, el('small', {}, '주문 담당'), el('strong', {}, vote.loserName)),
+      el('p', { class: 'coffee-panel-total' }, `총 ${ordered.length}잔 · 참가자 ${vote.voted}/${vote.total}명 투표`),
+      el('ol', { class: 'coffee-panel-orders' }, ordered.map((entry) => el('li', {},
+        el('div', {}, el('strong', {}, entry.name), el('span', {}, coffeeTitle(entry.order))),
+        el('small', {}, coffeeOptionText(entry.order.options)),
+      ))),
+      el('section', { class: 'coffee-panel-counts' },
+        el('h3', {}, '주문 수량'),
+        ...[...grouped.values()].map((item) => el('div', { class: 'coffee-panel-count' },
+          el('div', {}, el('strong', {}, item.title), el('b', {}, `${item.count}잔`)),
+          el('small', {}, [...item.options].map(([option, count]) => `${coffeeOptions[option]} ${count}`).join(' · ') || '옵션 없음'),
+        )),
+      ),
+    );
   }
 
   let historySig = '';
@@ -204,6 +249,7 @@ export function createPanels(root, { send }) {
       const prevChat = state?.chat?.at(-1)?.id ?? null;
       state = s;
       renderChat();
+      renderCoffee();
       renderHistory();
       renderRank();
       renderLog();

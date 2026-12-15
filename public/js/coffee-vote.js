@@ -116,8 +116,9 @@ export function createCoffeeVote(root, { send }) {
   }
 
   function renderVisibility() {
-    overlay.classList.toggle('hidden', dismissed || !currentVote);
-    reopenButton.classList.toggle('hidden', !dismissed || !currentVote);
+    const completedForOtherPlayer = currentVote?.status === 'complete' && !currentVote.isBuyer;
+    overlay.classList.toggle('hidden', dismissed || !currentVote || completedForOtherPlayer);
+    reopenButton.classList.toggle('hidden', !dismissed || !currentVote || completedForOtherPlayer);
   }
 
   function renderDraft() {
@@ -211,6 +212,7 @@ export function createCoffeeVote(root, { send }) {
       return;
     }
     root.classList.remove('hidden');
+    const previousStatus = currentVote?.status;
     const key = `${state.code}:${state.tourney.winnerId ?? vote.loserName}`;
     if (key !== currentKey) {
       currentKey = key;
@@ -218,6 +220,7 @@ export function createCoffeeVote(root, { send }) {
       draft = vote.myVote ? { ...vote.myVote, options: [...vote.myVote.options] } : initialDraft();
     }
     currentVote = vote;
+    if (previousStatus !== 'complete' && vote.status === 'complete' && vote.isBuyer) dismissed = false;
     dialog.querySelector('#coffeeLoserName').textContent = vote.loserName;
     payerReason.textContent = '사람 참가자 중 꼴찌라 주문을 맡아 주세요.';
     renderDraft();

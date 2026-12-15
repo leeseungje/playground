@@ -582,7 +582,7 @@ export class Room {
       .filter((entry) => this.players.some((p) => p.token === entry.token && !p.leaving))
       .map(({ id, token, name }) => ({ id, token, name }));
     if (!participants.length) return;
-    this.coffeeVote = { loserName: lastHuman.name, participants, votes: new Map(), status: 'open' };
+    this.coffeeVote = { loserId: lastHuman.id, loserName: lastHuman.name, participants, votes: new Map(), status: 'open' };
     this.say(`사람 참가자 중 꼴찌는 ${lastHuman.name}님이에요. 커피 주문에 투표해 주세요.`);
   }
 
@@ -1439,7 +1439,9 @@ export class Room {
       },
       coffeeVote: this.coffeeVote ? {
         status: this.coffeeVote.status,
+        buyerId: this.coffeeVote.loserId,
         loserName: this.coffeeVote.loserName,
+        isBuyer: me?.id === this.coffeeVote.loserId,
         total: this.coffeeVote.participants.length,
         voted: this.coffeeVote.votes.size,
         canVote: !!me && this.coffeeVote.status === 'open' && this.coffeeVote.participants.some((entry) => entry.token === me.token),
