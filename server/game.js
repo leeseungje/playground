@@ -592,7 +592,7 @@ export class Room {
     if (!p || !vote) return { error: '진행 중인 커피 투표가 없어요' };
     if (vote.status !== 'open') return { error: '커피 투표가 끝났어요' };
     if (!vote.participants.some((entry) => entry.token === p.token)) return { error: '이번 토너먼트 참가자만 투표할 수 있어요' };
-    const types = ['americano', 'ethiopia', 'decaf'];
+    const types = ['americano', 'ethiopia', 'decaf', 'other'];
     const temperatures = ['hot', 'ice'];
     const sizes = ['s', 'l'];
     const optionSets = {
@@ -602,6 +602,8 @@ export class Room {
     if (!types.includes(order.type) || !temperatures.includes(order.temperature) || !sizes.includes(order.size)) {
       return { error: '커피 종류, 온도, 사이즈를 확인해 주세요' };
     }
+    const customName = typeof order.customName === 'string' ? Array.from(order.customName.trim()).slice(0, 32).join('') : '';
+    if (order.type === 'other' && !customName) return { error: '기타 메뉴 이름을 입력해 주세요' };
     const options = Array.isArray(order.options) ? [...new Set(order.options)] : [];
     if (options.some((option) => !optionSets[order.temperature].includes(option))) return { error: '선택할 수 없는 옵션이 있어요' };
     if (order.temperature === 'hot' && options.includes('waterLess') && options.includes('waterMore')) return { error: '물 양 옵션은 하나만 선택해 주세요' };
@@ -609,7 +611,7 @@ export class Room {
       return { error: '얼음 양 옵션은 하나만 선택해 주세요' };
     }
     if (options.includes('waterLess') && options.includes('waterMore')) return { error: '물 양 옵션은 하나만 선택해 주세요' };
-    vote.votes.set(p.token, { type: order.type, temperature: order.temperature, size: order.size, options });
+    vote.votes.set(p.token, { type: order.type, temperature: order.temperature, size: order.size, options, ...(order.type === 'other' ? { customName } : {}) });
     if (vote.votes.size >= vote.participants.length) vote.status = 'complete';
     this.say(`${p.name}님이 커피 주문을 ${vote.status === 'complete' ? '마지막으로 투표했어요. 주문표가 완성됐어요.' : '투표했어요.'}`);
     this.changed();

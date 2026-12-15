@@ -939,6 +939,11 @@ input:focus { border-color: var(--gold); }
 .coffee-panel-counts h3 { margin: 0 0 2px; color: var(--text); font-size: 12px; }
 .coffee-panel-count { display: grid; gap: 4px; padding: 9px 10px; border-radius: 8px; background: #ffffff07; }
 .coffee-vote-root:not(.hidden) { pointer-events: none; }
+.coffee-other-field { display: grid; gap: 8px; }
+.coffee-other-name { width: 100%; min-width: 0; height: 40px; padding: 0 11px; border: 1px solid #ffffff24; border-radius: 8px; outline: none; background: #0a120e; color: var(--text); font: inherit; }
+.coffee-other-name:focus { border-color: #d4f27b99; box-shadow: 0 0 0 2px #d4f27b22; }
+.coffee-type-grid, .coffee-menu-tally { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media(max-width:600px) { .coffee-type-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .coffee-menu-tally { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .coffee-vote-root .coffee-vote-overlay:not(.hidden), .coffee-vote-root .coffee-vote-reopen:not(.hidden) { pointer-events: auto; }
 .chat-input { flex: 1; min-width: 0; height: 36px !important; }
 .history-list, .log-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }

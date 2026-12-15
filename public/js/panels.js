@@ -125,12 +125,12 @@ export function createPanels(root, { send }) {
     }
   }
 
-  const coffeeTypes = { americano: '아메리카노', ethiopia: '에티오피아', decaf: '디카페인' };
+  const coffeeTypes = { americano: '아메리카노', ethiopia: '에티오피아', decaf: '디카페인', other: '기타' };
   const coffeeOptions = {
     lessHot: '덜 뜨겁게', extraShot: '샷 추가', waterLess: '물 조금', waterMore: '물 많이', light: '연하게',
     iceMore: '얼음 많이', noIce: '얼음 빼고', iceLess: '얼음 조금',
   };
-  const coffeeTitle = (order) => `${order.temperature === 'ice' ? '아이스' : '핫'} ${coffeeTypes[order.type] ?? '커피'} ${String(order.size).toUpperCase()}`;
+  const coffeeTitle = (order) => `${order.temperature === 'ice' ? '아이스' : '핫'} ${order.type === 'other' ? (order.customName || '기타') : (coffeeTypes[order.type] ?? '커피')} ${String(order.size).toUpperCase()}`;
   const coffeeOptionText = (options) => options?.length ? options.map((option) => coffeeOptions[option] ?? option).join(' · ') : '옵션 없음';
   function renderCoffee() {
     const vote = state.coffeeVote;
@@ -144,7 +144,7 @@ export function createPanels(root, { send }) {
     const ordered = vote.votes.filter((entry) => entry.order);
     const grouped = new Map();
     for (const entry of ordered) {
-      const key = `${entry.order.type}|${entry.order.temperature}|${entry.order.size}`;
+      const key = `${entry.order.type}|${entry.order.temperature}|${entry.order.size}|${entry.order.type === 'other' ? (entry.order.customName ?? '').trim().toLocaleLowerCase() : ''}`;
       const item = grouped.get(key) ?? { title: coffeeTitle(entry.order), count: 0, options: new Map() };
       item.count++;
       for (const option of entry.order.options ?? []) item.options.set(option, (item.options.get(option) ?? 0) + 1);
