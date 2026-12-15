@@ -158,7 +158,7 @@ export function createPanels(root, { send }) {
 
   function renderRank() {
     const t = state.tourney;
-    const list = [...state.players].sort((a, b) => (a.place && b.place ? a.place - b.place : b.chips - a.chips || b.stats.net - a.stats.net));
+    const list = state.players.filter((p) => !p.spectator).sort((a, b) => (a.place && b.place ? a.place - b.place : b.chips - a.chips || b.stats.net - a.stats.net));
     const head = t.active
       ? el('div', { class: 'rank-note' }, `토너먼트 레벨 ${t.level} · ${t.entrants}명 참가`)
       : t.winnerName
@@ -231,6 +231,7 @@ export function openSettings(state, { send }) {
       hint ? el('small', {}, hint) : null,
     );
   let mode = s.mode;
+  const coffeeBetToggle = el('input', { type: 'checkbox', checked: s.coffeeBetEnabled === true, disabled: locked || mode !== 'tournament' });
   const modeBtns = ['cash', 'tournament'].map((m) =>
     el(
       'button',
@@ -242,6 +243,8 @@ export function openSettings(state, { send }) {
           mode = m;
           modeBtns.forEach((b, i) => b.classList.toggle('on', ['cash', 'tournament'][i] === m));
           blindUp.classList.toggle('hidden', m !== 'tournament');
+          coffeeBetToggle.disabled = locked || m !== 'tournament';
+          if (m !== 'tournament') coffeeBetToggle.checked = false;
         },
       },
       m === 'cash' ? '자유 게임' : '토너먼트',
@@ -273,6 +276,7 @@ export function openSettings(state, { send }) {
       blindUp,
     ),
     el('label', { class: 'rebuy-policy' }, rebuyToggle, el('span', {}, '부활 허용'), el('small', {}, '끄면 칩을 모두 써도 부활할 수 없고, 외상 요청을 이용할 수 있어요.')),
+    el('label', { class: 'coffee-bet-setting' }, coffeeBetToggle, el('span', {}, '커피 내기'), el('small', {}, '토너먼트가 끝나면 꼴찌가 주문 담당이 되고, 참가자들이 각자 마실 메뉴를 투표해요.')),
     locked ? el('p', { class: 'muted' }, !isHost ? '방장만 바꿀 수 있어요.' : state.tourney.active ? '토너먼트가 끝난 뒤에 바꿀 수 있어요.' : '이번 판이 끝난 뒤에 바꿀 수 있어요.') : null,
     el('label', { class: 'table-music-setting' }, musicToggle, '배경음악'),
     el('div', { class: 'modal-actions' }, el('button', { type: 'button', class: 'btn ghost', onclick: () => close() }, '닫기'), locked ? null : el('button', { type: 'submit', class: 'btn primary' }, '저장')),
@@ -281,6 +285,7 @@ export function openSettings(state, { send }) {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(form));
     data.rebuyEnabled = rebuyToggle.checked;
+    data.coffeeBetEnabled = coffeeBetToggle.checked;
     const r = await send('settings', { ...data, mode });
     if (r.error) return toast(r.error, 'error');
     toast('설정을 저장했어요');

@@ -394,7 +394,7 @@ export function createTable(rootWrap, { onSeatClick, onGoblinClick } = {}) {
   }
 
   function layout(instant = false) {
-    const list = state.players;
+    const list = state.players.filter((p) => !p.spectator);
     const myIdx = Math.max(0, list.findIndex((p) => p.id === state.me));
     const ordered = list.map((_, i) => list[(myIdx + i) % list.length]);
     const pts = seatPoints(ordered.length, L);
@@ -849,9 +849,10 @@ export function createTable(rootWrap, { onSeatClick, onGoblinClick } = {}) {
     prev = state;
     state = next;
     syncGoblin(state.goblin);
-    const ids = new Set(state.players.map((p) => p.id));
+    const tablePlayers = state.players.filter((p) => !p.spectator);
+    const ids = new Set(tablePlayers.map((p) => p.id));
     let changedSeats = false;
-    for (const p of state.players)
+    for (const p of tablePlayers)
       if (!seats.has(p.id)) {
         seats.set(p.id, makeSeat(p));
         changedSeats = true;
@@ -864,7 +865,7 @@ export function createTable(rootWrap, { onSeatClick, onGoblinClick } = {}) {
         seats.delete(id);
         changedSeats = true;
       }
-    if (changedSeats || !prev || prev.players.map((p) => p.id).join() !== state.players.map((p) => p.id).join()) layout(!prev);
+    if (changedSeats || !prev || prev.players.filter((p) => !p.spectator).map((p) => p.id).join() !== tablePlayers.map((p) => p.id).join()) layout(!prev);
 
     preEvents(newEvents);
 
@@ -873,7 +874,7 @@ export function createTable(rootWrap, { onSeatClick, onGoblinClick } = {}) {
     streetLabel.textContent = STREET_LABELS[h?.street] ?? '게임 대기';
     countdown.classList.toggle('hidden', !live || !h.toActId);
     if (!live || !h.toActId) tableStatus.classList.remove('urgent');
-    for (const p of state.players) {
+    for (const p of tablePlayers) {
       const s = seats.get(p.id);
       if (prev?.hand?.no !== h?.no) {
         delete s.root.dataset.result;

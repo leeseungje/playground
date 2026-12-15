@@ -10,6 +10,7 @@ export const DEFAULTS = {
   mode: 'cash', // cash: 칩 다시 받기 가능 / tournament: 블라인드가 오르고 마지막 1명이 우승
   rebuyEnabled: true,
   rebuyLimit: 0,
+  coffeeBetEnabled: false,
   blindUpHands: 8, // 토너먼트에서 몇 판마다 블라인드가 오르는지 (0이면 오르지 않음: 시작 칩을 다 쓰면 탈락만)
   awayTurnMs: 5_000, // 접속이 끊긴 사람 차례
   streetPauseMs: 900, // 스트리트 사이 잠깐 멈춤 (칩 모으는 연출 시간)
@@ -62,6 +63,7 @@ export class Room {
       rebuyEnabled: this.opt.rebuyEnabled !== false,
       blindUpHands: this.opt.blindUpHands,
       rebuyLimit: this.opt.rebuyLimit,
+      coffeeBetEnabled: this.opt.coffeeBetEnabled === true,
     };
     this.blinds = [Math.floor(this.settings.bigBlind / 2), this.settings.bigBlind];
     this.onChange = onChange;
@@ -88,6 +90,7 @@ export class Room {
     this.lastActive = this.now();
     // 토너먼트 진행 상황
     this.tourney = { active: false, hands: 0, level: 0, winnerId: null, winnerName: null, places: [] };
+    this.coffeeVote = null;
     // 채팅·이모지·효과음용 이벤트·판 기록
     this.chat = [];
     this.reactions = [];
@@ -169,7 +172,9 @@ export class Room {
       if (this.hand !== hand || hand.street === 'done') return;
       const id = newId();
       const pot = hand.seats.reduce((sum, seat) => sum + seat.total, 0);
-      const treasure = randomInt(0, Math.floor(pot * 0.5) + 1);
+      const minimumTreasure = Math.floor(this.settings.startChips * 0.5);
+      const maximumTreasure = Math.max(minimumTreasure, Math.floor(pot * 0.5));
+      const treasure = randomInt(minimumTreasure, maximumTreasure + 1);
       this.goblin = { id, remaining: treasure, expiresAt: this.now() + 180_000 };
       this.emit('goblinAppear', { id });
       this.changed();
@@ -284,7 +289,7 @@ export class Room {
 
   // ───────── 입장·퇴장 ─────────
 
-  join({ token, name, socketId, bot = false }) {
+  join({ token, name, socketId, bot = false, spectator: requestedSpectator = false }) {
     if (this.practiceOwner && !bot && token !== this.practiceOwner) {
       return { error: '혼자 연습하는 테이블이에요' };
     }
@@ -298,12 +303,15 @@ export class Room {
       if (p.leaving && this.tourney.active && p.place != null) p.spectator = true;
       p.leaving = false;
       if (wasAway) this.say(`${p.name}님이 다시 접속했어요.`);
-      if (!this.hostConnected()) this.hostId = p.id;
+      if (!p.spectator && !this.hostConnected()) this.hostId = p.id;
       this.rescheduleTurnIfNeeded(p.id);
       this.changed();
       return { player: p };
     }
-    if (this.players.length >= this.opt.maxPlayers) {
+    const spectatorCount = () => this.players.filter((x) => x.spectator).length;
+    const playerCount = () => this.players.filter((x) => !x.spectator).length;
+    if (requestedSpectator && spectatorCount() >= 50) return { error: '관전 인원이 가득 찼어요 (최대 50명)' };
+    if (!requestedSpectator && playerCount() >= this.opt.maxPlayers) {
       // 탭을 닫아 돌아올 수 없는 사람이 자리를 영구히 차지하지 않도록, 판에 앉아 있지 않은 끊긴 사람을 비운다
       for (const x of [...this.players]) {
         if (x.connected || (this.seatOf(x.id) && this.handLive())) continue;
@@ -311,10 +319,10 @@ export class Room {
         if (this.tourney.active && x.chips > 0) continue;
         this.stash(x);
         this.removePlayer(x.id);
-        if (this.players.length < this.opt.maxPlayers) break;
+        if (playerCount() < this.opt.maxPlayers) break;
       }
     }
-    if (this.players.length >= this.opt.maxPlayers) return { error: `방이 가득 찼어요 (최대 ${this.opt.maxPlayers}명)` };
+    if (!requestedSpectator && playerCount() >= this.opt.maxPlayers) return { error: `방이 가득 찼어요 (최대 ${this.opt.maxPlayers}명)` };
     // 나갔다가 같은 탭으로 다시 들어오면 칩·기록을 이어 받는다 (나갔다 들어와 칩을 새로 받는 것 방지)
     const back = this.departed.get(token);
     this.departed.delete(token);
@@ -324,26 +332,28 @@ export class Room {
     // 토너먼트가 진행 중이면 새로 온 사람, 이번 대회에서 기권한 사람은 구경만 (칩 0).
     // (departed 는 토너먼트 시작 때 비우므로, 여기서 back 은 이번 대회에서 나간 사람뿐이다)
     const lateToTourney = this.tourney.active && (!back || back.chips === 0);
+    const watchOnly = !!requestedSpectator;
     p = {
       id: newId(),
       token,
       name: finalName,
-      chips: lateToTourney ? 0 : back ? back.chips : this.settings.startChips,
+      chips: watchOnly || lateToTourney ? 0 : back ? back.chips : this.settings.startChips,
       pendingChips: back?.pendingChips ?? 0,
-      bought: lateToTourney ? back?.bought ?? 0 : back ? back.bought : this.settings.startChips,
+      bought: watchOnly ? 0 : lateToTourney ? back?.bought ?? 0 : back ? back.bought : this.settings.startChips,
       connected: true,
       socketId,
       bot,
+      watchOnly,
       rebuys: back ? back.rebuys : 0,
       leaving: false,
       seatNo: this.seatCounter++,
       stats: back ? back.stats : { hands: 0, wins: 0, biggestPot: 0 },
       place: back ? back.place : null,
-      spectator: lateToTourney,
+      spectator: watchOnly || lateToTourney,
     };
     this.players.push(p);
-    if (!this.hostConnected()) this.hostId = p.id;
-    const note = lateToTourney ? ' 토너먼트가 진행 중이라 이번엔 구경할게요.' : this.handLive() ? ' 다음 판부터 참여해요.' : '';
+    if (!p.spectator && !this.hostConnected()) this.hostId = p.id;
+    const note = watchOnly ? '관전 모드로 입장했어요.' : lateToTourney ? ' 토너먼트가 진행 중이라 이번엔 구경할게요.' : this.handLive() ? ' 다음 판부터 참여해요.' : '';
     this.say(`${p.name}님이 들어왔어요.${note}`);
     this.emit('join', { pid: p.id });
     this.changed();
@@ -387,12 +397,12 @@ export class Room {
 
   hostConnected() {
     const h = this.player(this.hostId);
-    return !!h && h.connected && !h.leaving;
+    return !!h && !h.spectator && h.connected && !h.leaving;
   }
 
   pickNewHost() {
-    const next = this.players.find((p) => !p.bot && p.connected && !p.leaving);
-    this.hostId = next?.id ?? this.players.find((p) => !p.bot)?.id ?? null;
+    const next = this.players.find((p) => !p.bot && !p.spectator && p.connected && !p.leaving);
+    this.hostId = next?.id ?? this.players.find((p) => !p.bot && !p.spectator)?.id ?? null;
     if (next) this.say(`이제 ${next.name}님이 방장이에요.`);
   }
 
@@ -446,7 +456,7 @@ export class Room {
 
   /** 투표할 수 있는 사람: 접속해 있고 나가는 중이 아닌, 대상이 아닌 사람 */
   kickVoters(targetId) {
-    return this.players.filter((p) => p.connected && !p.leaving && p.id !== targetId);
+    return this.players.filter((p) => !p.spectator && p.connected && !p.leaving && p.id !== targetId);
   }
 
   /** 과반: 투표할 수 있는 사람의 절반보다 많이 */
@@ -545,6 +555,7 @@ export class Room {
     this.tourney.active = false;
     this.tourney.winnerId = champ?.id ?? null;
     this.tourney.winnerName = champ?.name ?? null;
+    this.openCoffeeVote();
     this.running = false;
     this.clearFlowTimer();
     // 끝난 뒤에는 방 설정의 블라인드로 돌려 놓는다 (마지막 레벨이 남지 않게)
@@ -552,6 +563,59 @@ export class Room {
     this.say(champ ? `🏆 토너먼트 우승은 ${champ.name}님! 축하합니다!` : '토너먼트가 끝났어요.');
     this.emit('tourneyEnd', { winnerId: champ?.id ?? null });
     return true;
+  }
+
+  openCoffeeVote() {
+    this.coffeeVote = null;
+    if (!this.settings.coffeeBetEnabled) return;
+    const humanEntrants = (this.tourney.entrantPlayers ?? []).filter((entry) => !entry.bot);
+    const humanTokens = new Set(humanEntrants.map((entry) => entry.token));
+    const humanPlaces = this.tourney.places.filter((place) => {
+      const entrant = humanEntrants.find((entry) => entry.id === place.id);
+      return entrant && this.players.some((p) => p.token === entrant.token && !p.leaving);
+    });
+    const lastHuman = humanPlaces.reduce((last, place) => !last || place.place > last.place ? place : last, null);
+    if (!lastHuman) return;
+    const lastPlace = this.tourney.places.reduce((last, place) => !last || place.place > last.place ? place : last, null);
+    const aiLast = lastPlace?.id !== lastHuman.id;
+    const participants = humanEntrants
+      .filter((entry) => humanTokens.has(entry.token) && this.players.some((p) => p.token === entry.token && !p.leaving))
+      .map(({ id, token, name }) => ({ id, token, name }));
+    if (!participants.length) return;
+    this.coffeeVote = { loserName: lastHuman.name, aiLast, participants, votes: new Map(), status: 'open' };
+    this.say(aiLast
+      ? `AI가 꼴찌예요. 가장 낮은 순위의 사람 ${lastHuman.name}님이 커피 주문을 맡아요.`
+      : `${lastHuman.name}님이 꼴찌예요. 사람 참가자들이 커피 주문에 투표해 주세요.`);
+  }
+
+  voteCoffee(playerId, order = {}) {
+    const p = this.player(playerId);
+    const vote = this.coffeeVote;
+    if (!p || !vote) return { error: '진행 중인 커피 투표가 없어요' };
+    if (vote.status !== 'open') return { error: '커피 투표가 끝났어요' };
+    if (!vote.participants.some((entry) => entry.token === p.token)) return { error: '이번 토너먼트 참가자만 투표할 수 있어요' };
+    const types = ['americano', 'ethiopia', 'decaf'];
+    const temperatures = ['hot', 'ice'];
+    const sizes = ['s', 'l'];
+    const optionSets = {
+      hot: ['lessHot', 'extraShot', 'waterLess', 'waterMore', 'light'],
+      ice: ['extraShot', 'iceMore', 'waterLess', 'noIce', 'waterMore', 'iceLess', 'light'],
+    };
+    if (!types.includes(order.type) || !temperatures.includes(order.temperature) || !sizes.includes(order.size)) {
+      return { error: '커피 종류, 온도, 사이즈를 확인해 주세요' };
+    }
+    const options = Array.isArray(order.options) ? [...new Set(order.options)] : [];
+    if (options.some((option) => !optionSets[order.temperature].includes(option))) return { error: '선택할 수 없는 옵션이 있어요' };
+    if (order.temperature === 'hot' && options.includes('waterLess') && options.includes('waterMore')) return { error: '물 양 옵션은 하나만 선택해 주세요' };
+    if (order.temperature === 'ice' && ['iceMore', 'noIce', 'iceLess'].filter((option) => options.includes(option)).length > 1) {
+      return { error: '얼음 양 옵션은 하나만 선택해 주세요' };
+    }
+    if (options.includes('waterLess') && options.includes('waterMore')) return { error: '물 양 옵션은 하나만 선택해 주세요' };
+    vote.votes.set(p.token, { type: order.type, temperature: order.temperature, size: order.size, options });
+    if (vote.votes.size >= vote.participants.length) vote.status = 'complete';
+    this.say(`${p.name}님이 커피 주문을 ${vote.status === 'complete' ? '마지막으로 투표했어요. 주문표가 완성됐어요.' : '투표했어요.'}`);
+    this.changed();
+    return { ok: true, complete: vote.status === 'complete' };
   }
 
   rebuy(playerId) {
@@ -629,6 +693,9 @@ export class Room {
     if (patch.rebuyEnabled !== undefined) {
       s.rebuyEnabled = patch.rebuyEnabled === true || patch.rebuyEnabled === 'true' || patch.rebuyEnabled === 'on';
     }
+    if (patch.coffeeBetEnabled !== undefined) {
+      s.coffeeBetEnabled = patch.coffeeBetEnabled === true || patch.coffeeBetEnabled === 'true' || patch.coffeeBetEnabled === 'on';
+    }
     for (const k of Object.keys(SETTING_LIMITS)) {
       if (patch[k] === undefined) continue;
       const v = Number(patch[k]);
@@ -640,6 +707,7 @@ export class Room {
       if (patch.mode !== 'cash' && patch.mode !== 'tournament') return { error: '알 수 없는 모드예요' };
       s.mode = patch.mode;
     }
+    if (s.coffeeBetEnabled && s.mode !== 'tournament') return { error: '커피 내기는 토너먼트에서만 설정할 수 있어요' };
     if (s.mode !== this.settings.mode && this.running) return { error: '게임을 멈춘 뒤에 모드를 바꿀 수 있어요' };
     if (s.bigBlind % 2 === 1 && s.bigBlind > 2) s.bigBlind += 1; // 스몰블라인드가 딱 절반이 되도록 (검사 전에 맞춘다)
     if (s.bigBlind * 10 > s.startChips) return { error: '시작 칩은 빅블라인드의 10배 이상이어야 해요' };
@@ -648,9 +716,10 @@ export class Room {
     if (s.mode === 'cash' && this.settings.mode === 'tournament') {
       for (const p of this.players) {
         p.place = null;
-        p.spectator = false;
+        p.spectator = !!p.watchOnly;
       }
       this.tourney = { active: false, hands: 0, level: 0, winnerId: null, winnerName: null, places: [] };
+      this.coffeeVote = null;
     }
     if (startChanged && this.handNo === 0) this.departed.clear();
     this.settings = s;
@@ -658,6 +727,7 @@ export class Room {
     // 아직 한 판도 안 했으면 모두의 칩을 새 시작 칩으로 맞춘다
     if (startChanged && this.handNo === 0) {
       for (const p of this.players) {
+        if (p.watchOnly) continue;
         p.chips = s.startChips;
         p.bought = s.startChips;
       }
@@ -674,7 +744,7 @@ export class Room {
   start(playerId) {
     if (playerId !== this.hostId) return { error: '방장만 시작할 수 있어요' };
     if (this.settings.mode === 'tournament' && !this.tourney.active) {
-      const ready = this.players.filter((p) => p.connected && !p.leaving);
+      const ready = this.players.filter((p) => !p.spectator && p.connected && !p.leaving);
       if (ready.length < 2) return { error: '접속한 사람이 2명 이상 있어야 해요' };
       if (this.handLive()) return { error: '판이 끝난 뒤에 시작할 수 있어요' };
       this.startTourney();
@@ -695,7 +765,7 @@ export class Room {
     // 지난 게임에서 나간 사람의 칩·순위를 들고 들어오지 못하게 비운다
     this.departed.clear();
     for (const p of this.players) {
-      const inIt = p.connected;
+      const inIt = p.connected && !p.watchOnly;
       p.chips = inIt ? s.startChips : 0;
       p.bought = p.chips;
       p.rebuys = 0;
@@ -703,7 +773,9 @@ export class Room {
       p.spectator = !inIt;
       p.stats = { hands: 0, wins: 0, biggestPot: 0 };
     }
-    this.tourney = { active: true, hands: 0, level: 0, winnerId: null, winnerName: null, places: [], entrants: this.players.filter((p) => !p.spectator).length };
+    const entrantPlayers = this.players.filter((p) => !p.spectator).map((p) => ({ id: p.id, token: p.token, name: p.name, bot: p.bot }));
+    this.tourney = { active: true, hands: 0, level: 0, winnerId: null, winnerName: null, places: [], entrants: entrantPlayers.length, entrantPlayers };
+    this.coffeeVote = null;
     this.blinds = this.levelBlinds(0);
     this.history = [];
     this.say(`토너먼트를 시작합니다! ${this.tourney.entrants}명 참가, 블라인드 ${this.blinds[0]}/${this.blinds[1]}${s.blindUpHands ? `부터 ${s.blindUpHands}판마다 올라가요` : '로 고정이에요'}. 시작 칩을 다 쓰면 탈락이에요.`);
@@ -1366,6 +1438,19 @@ export class Room {
         places: t.places,
         entrants: t.entrants ?? 0,
       },
+      coffeeVote: this.coffeeVote ? {
+        status: this.coffeeVote.status,
+        loserName: this.coffeeVote.loserName,
+        aiLast: this.coffeeVote.aiLast,
+        total: this.coffeeVote.participants.length,
+        voted: this.coffeeVote.votes.size,
+        canVote: !!me && this.coffeeVote.status === 'open' && this.coffeeVote.participants.some((entry) => entry.token === me.token),
+        myVote: me ? this.coffeeVote.votes.get(me.token) ?? null : null,
+        votes: this.coffeeVote.participants.map((entry) => ({
+          name: this.players.find((p) => p.token === entry.token)?.name ?? entry.name,
+          order: this.coffeeVote.votes.get(entry.token) ?? null,
+        })),
+      } : null,
       players,
       hand,
       actions: myTurn ? this.options(mySeat) : null,
@@ -1384,7 +1469,7 @@ export class Room {
         msLeft: Math.max(0, v.endsAt - now),
       })),
       practice: !!this.practiceOwner,
-      canRebuy: !!me && this.settings.mode === 'cash' && this.settings.rebuyEnabled && me.chips === 0 && !(mySeat && h.street !== 'done') && (!this.settings.rebuyLimit || me.rebuys < this.settings.rebuyLimit),
+      canRebuy: !!me && !me.spectator && this.settings.mode === 'cash' && this.settings.rebuyEnabled && me.chips === 0 && !(mySeat && h.street !== 'done') && (!this.settings.rebuyLimit || me.rebuys < this.settings.rebuyLimit),
       canRequestLoan: this.canBorrow(me),
       loanOptions: this.canBorrow(me) ? this.players.filter((p) => p.id !== playerId && p.connected && !p.leaving && p.chips >= this.settings.bigBlind).map(({ id, name, chips }) => ({ id, name, chips })) : [],
       outgoingLoanRequest: [...this.loanRequests.values()].find((request) => request.borrowerToken === me?.token) ?? null,

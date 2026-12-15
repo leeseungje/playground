@@ -5,6 +5,7 @@ import { createActions } from './actions.js';
 import { createPanels, openSettings, celebrate, modal } from './panels.js';
 import { copyInvite } from './invite.js';
 import { isMuted, setMuted, setTableMusicActive, play } from './sound.js';
+import { createCoffeeVote } from './coffee-vote.js';
 
 // ───────── 플레이어 토큰 (탭마다 다른 플레이어, 새로고침하면 같은 자리) ─────────
 function makeToken() {
@@ -48,6 +49,7 @@ const table = createTable($('#stageWrap'), {
 });
 const actions = createActions($('#actions'), { send });
 const panels = createPanels($('#panel'), { send });
+const coffeeVote = createCoffeeVote($('#coffeeVoteRoot'), { send });
 
 socket.on('hello', (info) => {
   lanUrls = info?.lanUrls || [];
@@ -56,11 +58,12 @@ socket.on('hello', (info) => {
 socket.on('connect', () => {
   $('#offline').classList.add('hidden');
   const code = session.get('code');
-  if (code) joinRoom(code, true);
+  if (code) joinRoom(code, true, session.get('watchMode') === 'true');
 });
 socket.on('disconnect', () => $('#offline').classList.remove('hidden'));
 socket.on('kicked', (info) => {
   session.set('code', null);
+  session.set('watchMode', null);
   history.replaceState(null, '', '/');
   if (info?.code) $('#codeInput').value = info.code;
   showLobby();
@@ -79,6 +82,7 @@ socket.on('state', (s) => {
   table.render(s, evs);
   actions.render(s, evs);
   panels.render(s);
+  coffeeVote.render(s);
   renderTop();
   renderKick();
   renderLoanRequests(s);
@@ -130,9 +134,10 @@ async function respondToLoan(id, approve) {
   else toast(approve ? `외상 승인 · 원리금 ${fmt(result.due)}칩` : '외상 요청을 거절했어요.');
 }
 
-async function joinRoom(code, silent = false) {
+async function joinRoom(code, silent = false, spectator = false) {
   fresh = true;
-  const res = await send('join', { code, name: myName() || storage.get('name', ''), token });
+  const joinToken = spectator ? `${token}-watch` : token;
+  const res = await send('join', { code, name: myName() || storage.get('name', ''), token: joinToken, spectator });
   if (res.error) {
     if (silent) {
       session.set('code', null);
@@ -142,6 +147,7 @@ async function joinRoom(code, silent = false) {
     return;
   }
   session.set('code', res.code);
+  session.set('watchMode', spectator ? 'true' : 'false');
   history.replaceState(null, '', `/?room=${res.code}`);
 }
 
@@ -152,9 +158,11 @@ async function createRoom(practice = false) {
   fresh = true;
   const botCount = practice ? Number($('#practiceOpponents').value) : undefined;
   const roomTitle = practice ? 'AI 연습' : $('#roomTitleInput').value.trim();
-  const res = await send('create', { name, token, practice, botCount, roomTitle });
+  const coffeeBetEnabled = practice && $('#practiceCoffeeBet').checked;
+  const res = await send('create', { name, token, practice, botCount, roomTitle, coffeeBetEnabled });
   if (res.error) return lobbyError(res.error);
   session.set('code', res.code);
+  session.set('watchMode', null);
   history.replaceState(null, '', `/?room=${res.code}`);
 }
 $('#createBtn').addEventListener('click', () => createRoom());
@@ -165,6 +173,13 @@ $('#joinBtn').addEventListener('click', () => {
   if (code.length !== 4) return lobbyError('초대 코드 4자리를 입력해 주세요');
   lobbyError('');
   joinRoom(code);
+});
+$('#watchBtn').addEventListener('click', () => {
+  const code = $('#codeInput').value.trim().toUpperCase();
+  if (!myName()) return lobbyError('닉네임을 입력해 주세요');
+  if (code.length !== 4) return lobbyError('초대 코드 4자리를 입력해 주세요');
+  lobbyError('');
+  joinRoom(code, false, true);
 });
 $('#codeInput').addEventListener('input', (e) => (e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')));
 $('#codeInput').addEventListener('keydown', (e) => e.key === 'Enter' && $('#joinBtn').click());
@@ -196,6 +211,11 @@ function inviteUrl() {
 function renderTop() {
   const s = state;
   $('#roomTitle').textContent = s.roomTitle || '자유 게임';
+  const me = s.players.find((p) => p.id === s.me);
+  $('#spectatorBanner').classList.toggle('hidden', !me?.spectator);
+  const watchers = s.players.filter((p) => p.spectator).length;
+  $('#spectatorCount').textContent = watchers ? `관전 ${watchers}명` : '';
+  $('#spectatorCount').classList.toggle('hidden', !watchers);
   $('#roomCode').textContent = s.practice ? '연습 모드' : s.code;
   $('#copyBtn').classList.toggle('hidden', s.practice);
   const isHost = s.hostId === s.me;
@@ -290,6 +310,7 @@ $('#leaveBtn').addEventListener('click', async () => {
   if (me?.inHand && !me.folded && !window.confirm('진행 중인 판은 폴드 처리돼요. 나갈까요?')) return;
   await send('leave');
   session.set('code', null);
+  session.set('watchMode', null);
   history.replaceState(null, '', '/');
   showLobby();
 });

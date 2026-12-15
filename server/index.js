@@ -130,11 +130,11 @@ function attachGame(nsp, { makeRoom, handlers, dispose }) {
       if (!room || !room.player(pid) || room.player(pid).socketId !== socket.id) return {};
       return { room, pid };
     };
-    const enter = (room, { name, token }, cb) => {
+    const enter = (room, { name, token, spectator }, cb) => {
       // 다른 방에 있었다면 그 방에서는 접속 끊김 처리
       const prev = rooms.get(socket.data.code);
       if (prev && prev !== room) prev.disconnect(socket.id);
-      const res = room.join({ token, name: cleanName(name), socketId: socket.id });
+      const res = room.join({ token, name: cleanName(name), socketId: socket.id, spectator: !!spectator });
       if (res.error) return reply(cb, { error: res.error });
       socket.data.code = room.code;
       socket.data.playerId = res.player.id;
@@ -205,11 +205,12 @@ function attachGame(nsp, { makeRoom, handlers, dispose }) {
 
 // 홀덤
 attachGame(io.of('/'), {
-  makeRoom: (code, onChange, { practice, token, roomTitle }) =>
+  makeRoom: (code, onChange, { practice, token, roomTitle, coffeeBetEnabled }) =>
     new Room(code, {
       onChange,
       practiceOwner: practice === true ? token : null,
       roomTitle: practice === true ? 'AI 연습' : roomTitle,
+      options: practice === true && coffeeBetEnabled === true ? { mode: 'tournament', coffeeBetEnabled: true } : {},
     }),
   dispose: (room) => {
     room.clearTurnTimer();
@@ -223,6 +224,7 @@ attachGame(io.of('/'), {
     rebuy: (room, pid) => room.rebuy(pid),
     action: (room, pid, msg) => room.act(pid, String(msg.type), msg.amount),
     settings: (room, pid, msg) => room.updateSettings(pid, msg),
+    coffeeVote: (room, pid, msg) => room.voteCoffee(pid, msg.order),
     chat: (room, pid, msg) => room.sendChat(pid, msg.text),
     chatReact: (room, pid, msg) => room.reactToChat(pid, Number(msg.id), msg.emoji),
     react: (room, pid, msg) => room.react(pid, msg.emoji),

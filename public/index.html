@@ -51,10 +51,12 @@
               <option value="3">3명</option>
             </select>
           </div>
+          <label class="practice-coffee-bet"><input id="practiceCoffeeBet" type="checkbox" /><span>AI 대전 커피 내기</span><small>토너먼트로 진행하고, 사람 참가자만 주문 투표</small></label>
           <div class="divider"><span>초대 코드로 입장</span></div>
           <div class="join-row">
             <input id="codeInput" maxlength="4" placeholder="ABCD" autocomplete="off" aria-label="초대 코드 4자리" />
             <button id="joinBtn" class="btn">입장</button>
+            <button id="watchBtn" class="btn ghost">관전</button>
           </div>
           <p id="lobbyError" class="error" role="alert"></p>
           <a class="game-switch" href="/race/">사내 경마장 <span aria-hidden="true">↗</span></a>
@@ -76,6 +78,7 @@
             <button id="copyBtn" class="btn small" title="초대 링크 복사">초대<span class="hide-sm"> 링크 복사</span></button>
           </div>
           <div class="blind-chip" id="blindInfo"></div>
+          <span id="spectatorCount" class="spectator-count hidden"></span>
         </div>
         <div class="tb-right">
           <button id="startBtn" class="btn primary hidden">게임 시작</button>
@@ -88,6 +91,7 @@
       </header>
       <div id="offline" class="offline hidden">서버와 연결이 끊겼어요. 다시 연결하는 중…</div>
       <div id="kickBar" class="kick-bar hidden" aria-live="polite"></div>
+      <div id="spectatorBanner" class="spectator-banner hidden" aria-live="polite">관전 모드입니다. 플레이어의 패는 공개된 뒤에만 볼 수 있어요.</div>
       <div id="loanAlert" class="loan-alert hidden" aria-live="polite"></div>
 
       <div class="main">
@@ -101,6 +105,7 @@
     </section>
 
     <div id="toast" class="toast" role="status"></div>
+    <div id="coffeeVoteRoot" class="coffee-vote-root hidden"></div>
     <input id="copyFallback" class="sr-only" aria-hidden="true" tabindex="-1" />
 
     <script src="/socket.io/socket.io.js"></script>

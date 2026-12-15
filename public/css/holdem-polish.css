@@ -58,6 +58,9 @@
   border-radius: 10px;
   background: #0d1511;
 }
+.practice-coffee-bet { display:grid; grid-template-columns:16px auto; align-items:center; column-gap:8px; margin-top:10px; color:var(--text); font-size:12px; cursor:pointer; }
+.practice-coffee-bet input { width:16px; height:16px; margin:0; accent-color:var(--lime); }
+.practice-coffee-bet small { grid-column:2; color:var(--muted); font-size:10px; }
 .table-music-setting {
   display: flex;
   align-items: center;
