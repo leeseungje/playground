@@ -574,16 +574,15 @@ export class Room {
     if (!humanEntrants.length) return;
     const humanIds = new Set(humanEntrants.map((entry) => entry.id));
     const humanPlaces = this.tourney.places.filter((place) => humanIds.has(place.id));
-    const allHumansPlaced = humanEntrants.every((entry) => humanPlaces.some((place) => place.id === entry.id));
-    if (this.tourney.active && !allHumansPlaced) return;
-    const lastHuman = humanPlaces.reduce((last, place) => !last || place.place > last.place ? place : last, null);
-    if (!lastHuman) return;
+    // 커피 투표는 토너먼트가 끝날 때까지 기다리지 않고, 최초 탈락한 사람을 주문 담당으로 바로 연다.
+    const firstHumanOut = humanPlaces.reduce((first, place) => !first || place.place < first.place ? place : first, null);
+    if (!firstHumanOut) return;
     const participants = humanEntrants
       .filter((entry) => this.players.some((p) => p.token === entry.token && !p.leaving))
       .map(({ id, token, name }) => ({ id, token, name }));
     if (!participants.length) return;
-    this.coffeeVote = { loserId: lastHuman.id, loserName: lastHuman.name, participants, votes: new Map(), status: 'open' };
-    this.say(`사람 참가자 중 꼴찌는 ${lastHuman.name}님이에요. 커피 주문에 투표해 주세요.`);
+    this.coffeeVote = { loserId: firstHumanOut.id, loserName: firstHumanOut.name, participants, votes: new Map(), status: 'open' };
+    this.say(`첫 탈락자는 ${firstHumanOut.name}님이에요. 커피 주문 투표를 시작해 주세요.`);
   }
 
   voteCoffee(playerId, order = {}) {
