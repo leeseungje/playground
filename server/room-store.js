@@ -64,6 +64,12 @@ export function hydrateRoom(raw, onChange) {
   room.goblinSpawnCancel = null;
   room.goblinExpireCancel = null;
   room.loanRequestTimers = new Map();
+  // JSON restores seat.p as a duplicate object. Reconnect each hand seat to
+  // the canonical player entry so chip changes appear in the room state.
+  for (const seat of room.hand?.seats ?? []) {
+    const player = room.player(seat.id);
+    if (player) seat.p = player;
+  }
   // A function recycle clears native timers. Resume the pending player turn
   // from the restored hand so a recovered room does not remain frozen.
   if (!resumeFlow(room) && room.hand && room.hand.street !== 'done' && room.currentSeat?.()) {
@@ -120,6 +126,10 @@ export function restoreRoom(room, raw) {
     goblinExpireCancel: null,
     loanRequestTimers: new Map(),
   });
+  for (const seat of room.hand?.seats ?? []) {
+    const player = room.player(seat.id);
+    if (player) seat.p = player;
+  }
   if (!resumeFlow(room) && room.hand && room.hand.street !== 'done' && room.currentSeat?.()) room.setTurn(room.hand.toActIdx);
   return room;
 }
