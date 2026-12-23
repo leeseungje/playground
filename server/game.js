@@ -87,6 +87,8 @@ export class Room {
     this.dealerLine = '어서 오세요. 2명 이상 모이면 방장이 게임을 시작할 수 있어요.';
     this.turnCancel = null;
     this.flowCancel = null;
+    this.flowDueAt = null;
+    this.flowKind = null;
     this.lastActive = this.now();
     // 토너먼트 진행 상황
     this.tourney = { active: false, hands: 0, level: 0, winnerId: null, winnerName: null, places: [] };
@@ -140,12 +142,18 @@ export class Room {
   clearFlowTimer() {
     this.flowCancel?.();
     this.flowCancel = null;
+    this.flowDueAt = null;
+    this.flowKind = null;
   }
 
-  later(ms, fn) {
+  later(ms, fn, kind = 'custom') {
     this.clearFlowTimer();
+    this.flowDueAt = this.now() + ms;
+    this.flowKind = kind;
     this.flowCancel = this.schedule(() => {
       this.flowCancel = null;
+      this.flowDueAt = null;
+      this.flowKind = null;
       fn();
       this.changed();
     }, ms);
@@ -1133,7 +1141,7 @@ export class Room {
     if (hadBets) this.emit('collect');
 
     if (h.street === 'river') {
-      this.later(this.opt.streetPauseMs, () => this.showdown());
+      this.later(this.opt.streetPauseMs, () => this.showdown(), 'showdown');
       return;
     }
     if (this.canActSeats().length <= 1) {
@@ -1148,7 +1156,7 @@ export class Room {
       this.dealStreet();
       for (const s of h.seats) if (!s.folded && !s.allIn) s.lastAction = null;
       this.proceed(h.buttonIdx + 1);
-    });
+    }, 'advanceStreet');
   }
 
   runout() {
@@ -1157,7 +1165,7 @@ export class Room {
       if (h.street === 'river') return this.showdown();
       this.dealStreet();
       this.runout();
-    });
+    }, 'runout');
   }
 
   dealStreet() {
@@ -1353,7 +1361,7 @@ export class Room {
     if (this.running) {
       this.later(this.opt.nextHandMs, () => {
         if (this.running) this.startHand();
-      });
+      }, 'nextHand');
     }
   }
 

@@ -20,7 +20,12 @@ if (!token || !/^[A-Za-z0-9_-]{16,64}$/.test(token)) {
 }
 
 // ───────── 소켓 ─────────
-const socket = io({ transports: ['websocket', 'polling'] });
+const isVercel = location.hostname.endsWith('.vercel.app') || new URLSearchParams(location.search).get('backend') === 'vercel';
+const socket = io(isVercel ? location.origin : undefined, {
+  path: isVercel ? '/api/holdem' : '/socket.io',
+  addTrailingSlash: false,
+  transports: isVercel ? ['websocket'] : ['websocket', 'polling'],
+});
 function send(event, payload = {}) {
   return new Promise((resolve) => {
     socket.timeout(8000).emit(event, payload, (err, res) => resolve(err ? { error: '서버 응답이 없어요' } : res || {}));

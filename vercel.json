@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "api/holdem.js": {
+      "maxDuration": 300
+    }
+  }
+}

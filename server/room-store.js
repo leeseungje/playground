@@ -1,0 +1,148 @@
+import { Room } from './game.js';
+import { randomUUID } from 'node:crypto';
+
+const RUNTIME_KEYS = new Set([
+  'onChange', 'now', 'schedule', 'turnCancel', 'flowCancel',
+  'goblinSpawnCancel', 'goblinExpireCancel', 'loanRequestTimers',
+]);
+
+function resumeFlow(room) {
+  if (!room.flowKind || !Number.isFinite(room.flowDueAt)) return false;
+  const delay = Math.max(0, room.flowDueAt - room.now());
+  const kind = room.flowKind;
+  const callbacks = {
+    showdown: () => room.showdown(),
+    advanceStreet: () => {
+      if (!room.hand) return;
+      const hand = room.hand;
+      room.dealStreet();
+      for (const seat of hand.seats) if (!seat.folded && !seat.allIn) seat.lastAction = null;
+      room.proceed(hand.buttonIdx + 1);
+    },
+    runout: () => {
+      if (!room.hand) return;
+      if (room.hand.street === 'river') return room.showdown();
+      room.dealStreet();
+      room.runout();
+    },
+    nextHand: () => { if (room.running) room.startHand(); },
+  };
+  const callback = callbacks[kind];
+  if (!callback) return false;
+  room.later(delay, callback, kind);
+  return true;
+}
+
+export function encodeRoom(room) {
+  const state = {};
+  for (const [key, value] of Object.entries(room)) {
+    if (RUNTIME_KEYS.has(key) || typeof value === 'function') continue;
+    state[key] = value;
+  }
+  return JSON.stringify(state, (_key, value) => value instanceof Map ? { __roomMap: [...value] } : value);
+}
+
+export function hydrateRoom(raw, onChange) {
+  const state = JSON.parse(raw, (_key, value) => value && Array.isArray(value.__roomMap) ? new Map(value.__roomMap) : value);
+  const room = Object.assign(Object.create(Room.prototype), state);
+  room.onChange = onChange;
+  room.now = () => Date.now();
+  room.schedule = (fn, ms) => {
+    const timer = setTimeout(fn, ms);
+    return () => clearTimeout(timer);
+  };
+  room.turnCancel = null;
+  room.flowCancel = null;
+  room.goblinSpawnCancel = null;
+  room.goblinExpireCancel = null;
+  room.loanRequestTimers = new Map();
+  // A function recycle clears native timers. Resume the pending player turn
+  // from the restored hand so a recovered room does not remain frozen.
+  if (!resumeFlow(room) && room.hand && room.hand.street !== 'done' && room.currentSeat?.()) {
+    room.setTurn(room.hand.toActIdx);
+  }
+  if (room.goblin?.id) {
+    const id = room.goblin.id;
+    const remaining = room.goblin.expiresAt - room.now();
+    if (remaining <= 0) {
+      room.goblin = null;
+      room.emit('goblinEscape', { id });
+      room.changed();
+    } else {
+      room.goblinExpireCancel = room.schedule(() => {
+        if (room.goblin?.id !== id) return;
+        room.goblin = null;
+        room.goblinExpireCancel = null;
+        room.emit('goblinEscape', { id });
+        room.changed();
+      }, remaining);
+    }
+  }
+  for (const [id, request] of room.loanRequests) {
+    const expire = () => {
+      room.loanRequestTimers.delete(id);
+      if (room.loanRequests.delete(id)) {
+        room.say(`${request.borrowerName}님의 외상 요청이 시간 초과로 만료됐어요.`);
+        room.changed();
+      }
+    };
+    const remaining = request.expiresAt - room.now();
+    if (remaining <= 0) expire();
+    else room.loanRequestTimers.set(id, room.schedule(expire, remaining));
+  }
+  return room;
+}
+
+export function restoreRoom(room, raw) {
+  const restored = hydrateRoom(raw, room.onChange);
+  room.clearTurnTimer?.();
+  room.clearFlowTimer?.();
+  room.goblinSpawnCancel?.();
+  room.goblinExpireCancel?.();
+  for (const key of Object.keys(room)) {
+    if (!RUNTIME_KEYS.has(key)) delete room[key];
+  }
+  Object.assign(room, restored, {
+    onChange: room.onChange,
+    now: room.now,
+    schedule: room.schedule,
+    turnCancel: null,
+    flowCancel: null,
+    goblinSpawnCancel: null,
+    goblinExpireCancel: null,
+    loanRequestTimers: new Map(),
+  });
+  if (!resumeFlow(room) && room.hand && room.hand.street !== 'done' && room.currentSeat?.()) room.setTurn(room.hand.toActIdx);
+  return room;
+}
+
+export function createRoomStore(redis) {
+  const key = (code) => `holdem:room:${code}`;
+  const lockKey = (code) => `holdem:lock:${code}`;
+  return {
+    async load(code) { return redis.get(key(code)); },
+    async save(room) { await redis.set(key(room.code), encodeRoom(room), { EX: 86_400 }); },
+    async remove(code) { await redis.del(key(code)); },
+    async transact(room, operation) {
+      const owner = randomUUID();
+      const lock = lockKey(room.code);
+      const deadline = Date.now() + 8_000;
+      while (!(await redis.set(lock, owner, { NX: true, PX: 15_000 }))) {
+        if (Date.now() >= deadline) throw new Error('Room state is busy');
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      }
+      try {
+        const latest = await redis.get(key(room.code));
+        if (latest) restoreRoom(room, latest);
+        const result = await operation();
+        await this.save(room);
+        return result;
+      } finally {
+        await redis.eval("if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end", {
+          keys: [lock],
+          arguments: [owner],
+        });
+      }
+    },
+  };
+}
