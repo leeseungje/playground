@@ -39,11 +39,19 @@ export function encodeRoom(room) {
     if (RUNTIME_KEYS.has(key) || typeof value === 'function') continue;
     state[key] = value;
   }
-  return JSON.stringify(state, (_key, value) => value instanceof Map ? { __roomMap: [...value] } : value);
+  return JSON.stringify(state, (_key, value) => {
+    if (value instanceof Map) return { __roomMap: [...value] };
+    if (value instanceof Set) return { __roomSet: [...value] };
+    return value;
+  });
 }
 
 export function hydrateRoom(raw, onChange) {
-  const state = JSON.parse(raw, (_key, value) => value && Array.isArray(value.__roomMap) ? new Map(value.__roomMap) : value);
+  const state = JSON.parse(raw, (_key, value) => {
+    if (value && Array.isArray(value.__roomMap)) return new Map(value.__roomMap);
+    if (value && Array.isArray(value.__roomSet)) return new Set(value.__roomSet);
+    return value;
+  });
   const room = Object.assign(Object.create(Room.prototype), state);
   room.onChange = onChange;
   room.now = () => Date.now();
