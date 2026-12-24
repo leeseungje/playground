@@ -102,7 +102,7 @@ export class LimitlineRoom {
     const players = ordered.map((player) => {
       player.chips -= ante;
       const cards = [deck.pop(), deck.pop(), deck.pop()];
-      return { id: player.id, cards, publicIndex: null, total: cards.reduce((sum, value) => sum + value, 0), locked: false, folded: false, paid: ante, phaseBet: ante };
+      return { id: player.id, bot: player.bot, botLevel: player.botLevel, cards, publicIndex: null, total: cards.reduce((sum, value) => sum + value, 0), locked: false, folded: false, paid: ante, phaseBet: ante };
     });
     this.round = { no: this.hand, target, phase: 'reveal', pot: ante * active.length, ante, cap, deck, players, startedAt: Date.now(), betting: null };
     for (const seat of players) {
@@ -262,7 +262,7 @@ export class LimitlineRoom {
     const isBetting = round.phase === 'bet1' || round.phase === 'bet2';
     const active = isBetting ? round.players.find((player) => player.id === round.betting?.actorId) : this.currentActor();
     if (!active) return;
-    const delay = this.player(active.id)?.bot ? randomInt(1800, 3001) : 30_000;
+    const delay = this.player(active.id)?.bot ? randomInt(850, 1551) : 30_000;
     this.turnDurationMs = delay;
     this.turnEndsAt = Date.now() + delay;
     this.turnCancel = this.schedule(() => {

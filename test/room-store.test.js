@@ -47,3 +47,26 @@ test('복원해도 AI 행동 시각과 패를 유지하고 한 번만 베팅한�
   assert.ok(updates[0] === room);
   assert.deepEqual(room.hand.seats.map(s => s.hole), seats.map(s => s.hole));
 });
+
+test('재접속한 차례에 이전 요청은 거절하고 새 콜과 레이즈는 한 번만 반영한다', () => {
+  for (const type of ['call', 'raise']) {
+    const room = new Room('TEST', { schedule: () => () => {} });
+    for (const name of ['A', 'B']) room.join({ name, socketId: name, token: name.repeat(24) });
+    room.start(room.hostId);
+    const { p, hole } = room.currentSeat();
+    const old = { handNo: room.hand.no, turnId: room.hand.turnId };
+    room.disconnect(p.socketId);
+    restoreRoom(room, encodeRoom(room));
+    room.join({ token: p.token, name: p.name, socketId: 'new' });
+    room.disconnect(p.name);
+    assert.equal(room.player(p.id).socketId, 'new');
+    assert.deepEqual(room.currentSeat().hole, hole);
+    const { hand, actions } = room.viewFor(p.id);
+    const current = { handNo: hand.no, turnId: hand.turnId };
+    assert.ok(room.act(p.id, type, actions.minTo, old).error);
+    const before = room.player(p.id).chips;
+    assert.equal(room.act(p.id, type, actions.minTo, current).error, undefined);
+    assert.ok(room.act(p.id, type, actions.minTo, current).error);
+    assert.equal(before - room.player(p.id).chips, type === 'raise' ? actions.minTo - actions.myBet : actions.toCall);
+  }
+});

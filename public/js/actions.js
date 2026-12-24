@@ -21,11 +21,11 @@ export function createActions(root, { send }) {
   root.replaceChildren(info, main);
 
   async function act(type, amount) {
-    if (busy) return;
+    if (busy || !state?.actions) return;
     busy = true;
     pre = null;
     hideToast(); // '한 번 더 누르세요' 같은 지난 안내는 지운다
-    const r = await send('action', { type, amount });
+    const r = await send('action', { type, amount, handNo: state.hand.no, turnId: state.hand.turnId });
     busy = false;
     if (r.error) toast(r.error, 'error');
   }
@@ -287,6 +287,9 @@ export function createActions(root, { send }) {
   let mainSig = '';
   let dealJustHappened = false;
   function render(s, evs = []) {
+    if (s.code !== state?.code || s.hand?.no !== state?.hand?.no || s.hand?.turnId !== state?.hand?.turnId) {
+      clearTimeout(autoTimer);
+    }
     state = s;
     dealJustHappened = evs.some((e) => e.type === 'deal');
     const p = me();
@@ -299,7 +302,7 @@ export function createActions(root, { send }) {
     }
     const live = h && h.street !== 'done';
     const mSig = JSON.stringify([
-      state.actions, pre, h?.no, h?.street, h?.toActId, h?.currentBet, p?.bet, p?.chips, p?.folded, p?.allIn, p?.inHand,
+      state.actions, pre, h?.turnId, h?.no, h?.street, h?.toActId, h?.currentBet, p?.bet, p?.chips, p?.folded, p?.allIn, p?.inHand,
       p?.spectator, state.canRebuy, state.canRequestLoan, state.loanOptions, state.outgoingLoanRequest, state.myLoan, state.running, live, state.hostId === state.me, state.tourney?.winnerName, state.settings?.startChips,
     ]);
     if (mSig === mainSig) return;

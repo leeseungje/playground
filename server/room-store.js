@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 
 const RUNTIME_KEYS = new Set([
   'onChange', 'now', 'schedule', 'turnCancel', 'flowCancel',
-  'goblinSpawnCancel', 'goblinExpireCancel', 'loanRequestTimers',
+  'goblinSpawnCancel', 'goblinExpireCancel', 'loanRequestTimers', 'dropTimers',
 ]);
 
 function resumeFlow(room) {
@@ -63,7 +63,13 @@ export function hydrateRoom(raw, onChange) {
 // Only schedule callbacks on the live room. A temporary hydrated copy would
 // keep broadcasting and saving a competing hand after the next action.
 function applyState(room, state) {
+  delete state.dropTimers;
   Object.assign(room, state);
+  room.dropTimers = new Map();
+  for (const p of room.players) {
+    if (!p.connected && !p.leaving && !p.bot) room.scheduleDrop(p, p.dropAt);
+  }
+  for (const [id, vote] of room.kickVotes ?? []) room.scheduleKickExpiry(id, vote);
   room.turnCancel = null;
   room.flowCancel = null;
   room.goblinSpawnCancel = null;
@@ -115,6 +121,8 @@ function applyState(room, state) {
 export function restoreRoom(room, raw) {
   const state = decodeRoom(raw);
   for (const cancel of room.loanRequestTimers.values()) cancel();
+  for (const cancel of room.dropTimers?.values() ?? []) cancel?.();
+  for (const vote of room.kickVotes?.values() ?? []) vote.cancel?.();
   room.clearTurnTimer?.();
   room.clearFlowTimer?.();
   room.goblinSpawnCancel?.();
@@ -128,11 +136,25 @@ export function restoreRoom(room, raw) {
 export function createRoomStore(redis) {
   const key = (code) => `holdem:room:${code}`;
   const lockKey = (code) => `holdem:lock:${code}`;
+  const snapshots = new WeakMap();
   return {
+    // A timer can fire on any replica. Re-read the room under the same
+    // lock as socket actions. Restoring a newer snapshot cancels stale work.
+    bind(room) {
+      const schedule = room.schedule;
+      room.schedule = (fn, ms) => {
+        let cancelled = false;
+        const cancel = schedule(() => {
+          if (cancelled) return;
+          this.transact(room, () => {
+            if (!cancelled) fn();
+          }).catch(error => console.error('[room timer]', error));
+        }, ms);
+        return () => { cancelled = true; cancel(); };
+      };
+    },
     async load(code) { return redis.get(key(code)); },
-    async save(room) { await redis.set(key(room.code), encodeRoom(room), { EX: 86_400 }); },
-    async remove(code) { await redis.del(key(code)); },
-    async transact(room, operation) {
+    async transact(room, operation, { create = false } = {}) {
       const owner = randomUUID();
       const lock = lockKey(room.code);
       const deadline = Date.now() + 8_000;
@@ -142,9 +164,31 @@ export function createRoomStore(redis) {
       }
       try {
         const latest = await redis.get(key(room.code));
-        if (latest) restoreRoom(room, latest);
-        const result = await operation();
-        await this.save(room);
+        if (create && latest) return { error: '방 코드가 겹쳤어요. 다시 시도해 주세요' };
+        if (!create && !latest) return { error: '방을 찾을 수 없어요' };
+        const notify = room.onChange;
+        let dirty = false;
+        let result;
+        room.onChange = () => { dirty = true; };
+        try {
+          if (latest && snapshots.get(room) !== latest) restoreRoom(room, latest);
+          result = operation();
+          if (dirty || create) {
+            room.revision = (room.revision ?? 0) + 1;
+            const raw = encodeRoom(room);
+            const saved = await redis.eval(
+              "if redis.call('get', KEYS[1]) ~= ARGV[1] then return 0 end redis.call('set', KEYS[2], ARGV[2], 'EX', 86400) return 1",
+              { keys: [lock, key(room.code)], arguments: [owner, raw] });
+            if (!saved) throw new Error('Room lock expired');
+            snapshots.set(room, raw);
+          } else snapshots.set(room, latest);
+        } catch (error) {
+          snapshots.delete(room);
+          throw error;
+        } finally {
+          room.onChange = notify;
+        }
+        if (dirty) notify(room);
         return result;
       } finally {
         await redis.eval("if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end", {

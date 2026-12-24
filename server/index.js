@@ -222,7 +222,7 @@ attachGame(io.of('/'), {
     start: (room, pid) => room.start(pid),
     pause: (room, pid) => room.pause(pid),
     rebuy: (room, pid) => room.rebuy(pid),
-    action: (room, pid, msg) => room.act(pid, String(msg.type), msg.amount),
+    action: (room, pid, msg) => room.act(pid, String(msg.type), msg.amount, msg),
     settings: (room, pid, msg) => room.updateSettings(pid, msg),
     coffeeVote: (room, pid, msg) => room.voteCoffee(pid, msg.order),
     chat: (room, pid, msg) => room.sendChat(pid, msg.text),

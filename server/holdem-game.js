@@ -13,12 +13,14 @@ export const holdemGame = {
     room.clearFlowTimer();
     room.clearGoblin();
     room.clearLoanTimers();
+    for (const cancel of room.dropTimers?.values() ?? []) cancel();
+    for (const vote of room.kickVotes?.values() ?? []) vote.cancel?.();
   },
   handlers: {
     start: (room, pid) => room.start(pid),
     pause: (room, pid) => room.pause(pid),
     rebuy: (room, pid) => room.rebuy(pid),
-    action: (room, pid, message) => room.act(pid, String(message.type), message.amount),
+    action: (room, pid, message) => room.act(pid, String(message.type), message.amount, message),
     settings: (room, pid, message) => room.updateSettings(pid, message),
     coffeeVote: (room, pid, message) => room.voteCoffee(pid, message.order),
     chat: (room, pid, message) => room.sendChat(pid, message.text),

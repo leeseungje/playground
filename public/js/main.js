@@ -27,6 +27,7 @@ const socket = io(isVercel ? location.origin : undefined, {
   transports: isVercel ? ['websocket'] : ['websocket', 'polling'],
 });
 function send(event, payload = {}) {
+  if (event === 'action' && !socket.connected) return Promise.resolve({ error: '재접속 후 다시 시도해 주세요' });
   return new Promise((resolve) => {
     socket.timeout(8000).emit(event, payload, (err, res) => resolve(err ? { error: '서버 응답이 없어요' } : res || {}));
   });
@@ -77,6 +78,8 @@ socket.on('kicked', (info) => {
 });
 
 socket.on('state', (s) => {
+  // Remote broadcasts can arrive after a newer local socket update.
+  if (state?.code === s.code && state.me === s.me && s.revision < state.revision) return;
   s.receivedAt = performance.now();
   const evs = fresh ? [] : s.events.filter((e) => e.seq > lastSeq);
   lastSeq = Math.max(lastSeq, ...s.events.map((e) => e.seq), 0);

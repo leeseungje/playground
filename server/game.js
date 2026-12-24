@@ -382,7 +382,8 @@ export class Room {
   }
 
 /** 끊긴 사람은 잠깐(새로고침 등) 기다렸다가 돌아오지 않으면 자리에서 뺀다 */
-  scheduleDrop(p) {
+  scheduleDrop(p, deadline = this.now() + (this.opt.dropMs ?? 20_000)) {
+    p.dropAt = deadline;
     this.dropTimers ??= new Map();
     this.dropTimers.get(p.id)?.();
     const id = p.id;
@@ -395,10 +396,11 @@ export class Room {
           this.leave(id);
           this.changed();
         }
-      }, this.opt.dropMs ?? 20_000),
+      }, Math.max(0, deadline - this.now())),
     );
   }
   cancelDrop(p) {
+    delete p.dropAt;
     this.dropTimers?.get(p.id)?.();
     this.dropTimers?.delete(p.id);
   }
@@ -482,6 +484,16 @@ export class Room {
     return [...v.voters].filter((id) => ok.has(id)).length;
   }
 
+  scheduleKickExpiry(targetId, v) {
+    v.cancel = this.schedule(() => {
+      if (this.kickVotes.get(targetId) !== v) return;
+      this.kickVotes.delete(targetId);
+      const t = this.player(targetId);
+      if (t) this.say(`${t.name}님 강퇴 투표가 과반을 못 넘기고 끝났어요.`);
+      this.changed();
+    }, Math.max(0, v.endsAt - this.now()));
+  }
+
   endKickVote(targetId) {
     const v = this.kickVotes?.get(targetId);
     if (!v) return;
@@ -508,14 +520,7 @@ export class Room {
     if (!v) {
       const ms = this.opt.kickVoteMs;
       v = { voters: new Set(), endsAt: this.now() + ms, cancel: null };
-      const vote = v;
-      v.cancel = this.schedule(() => {
-        if (this.kickVotes.get(targetId) !== vote) return;
-        this.kickVotes.delete(targetId);
-        const t = this.player(targetId);
-        if (t) this.say(`${t.name}님 강퇴 투표가 과반을 못 넘기고 끝났어요.`);
-        this.changed();
-      }, ms);
+      this.scheduleKickExpiry(targetId, v);
       this.kickVotes.set(targetId, v);
       this.emit('kickVote', { pid: targetId });
     }
@@ -970,6 +975,7 @@ export class Room {
     // 재접속 등으로 다시 걸 때 이전 타이머가 남아 있으면 원래 마감 시각에 자동 처리돼 버린다
     this.clearTurnTimer();
     h.toActIdx = idx;
+    h.turnId = (h.turnId ?? 0) + 1;
     const s = h.seats[idx];
     const ms = s.p.connected ? this.settings.turnSec * 1000 : this.opt.awayTurnMs;
     h.turnEndsAt = this.now() + ms;
@@ -1046,7 +1052,11 @@ export class Room {
     };
   }
 
-  act(playerId, type, amount) {
+  act(playerId, type, amount, expected = {}) {
+    if ((expected.handNo != null && expected.handNo !== this.hand?.no) ||
+        (expected.turnId != null && expected.turnId !== this.hand?.turnId)) {
+      return { error: '이미 차례가 바뀌었어요. 현재 베팅을 확인해 주세요' };
+    }
     const h = this.hand;
     if (!h || h.street === 'done') return { error: '진행 중인 판이 없어요' };
     const seat = this.currentSeat();
@@ -1423,6 +1433,7 @@ export class Room {
         sbId: h.seats[h.sbIdx].id,
         bbId: h.seats[h.bbIdx].id,
         toActId: cur?.id ?? null,
+        turnId: h.turnId,
         turnMsLeft: cur ? Math.max(0, h.turnEndsAt - now) : 0,
         turnMsTotal: cur ? h.turnMs : 0,
         results: h.results,
@@ -1434,6 +1445,7 @@ export class Room {
 
     return {
       code: this.code,
+      revision: this.revision,
       roomTitle: this.roomTitle,
       goblin: this.goblin && this.now() < this.goblin.expiresAt ? { ...this.goblin } : null,
       me: playerId,

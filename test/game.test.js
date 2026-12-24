@@ -647,13 +647,13 @@ test('강퇴 투표: 시간이 지나면 끝나고, 판 중에 강퇴되면 폴�
   // 판이 끝날 때까지 돌리면 c 는 사라진다
   for (let i = 0; i < 200 && room.handLive(); i++) {
     const cur = room.currentSeat();
-    if (cur) room.act(cur.id, 'call') ?? room.act(cur.id, 'check');
+    if (cur) room.act(cur.id, room.options(cur).canCheck ? 'check' : 'call');
     else if (!clock.step()) break;
   }
   room.pause(room.hostId);
   for (let i = 0; i < 50 && clock.step(); i++);
   assert.ok(!room.player(c.id));
-  assert.ok(room.join({ token: c.token, name: 'P2', socketId: 's9' }).error);
+  assert.ok(room.join({ token: c.token, name: 'P2', socketId: 's9' }).player, '강퇴 후 같은 코드로 재입장 가능');
 });
 
 test('끊긴 사람은 기다렸다가 자리에서 빠지고, 나가면 바로 빠진다', () => {

@@ -8,7 +8,7 @@ const cleanName = (value) => (typeof value === 'string' ? value.replace(/[\u0000
 const reply = (callback, value) => typeof callback === 'function' && callback(value);
 
 /** Attach one room-based game to a Socket.IO namespace. */
-export function attachRoomGame(nsp, { makeRoom, handlers, dispose = () => {}, lanUrls = [], maxRooms = MAX_ROOMS, store = null, hydrate = null }) {
+export function attachRoomGame(nsp, { makeRoom, handlers, dispose = () => {}, lanUrls = [], maxRooms = MAX_ROOMS, store = null }) {
   const rooms = new Map();
   const newCode = () => {
     for (;;) {
@@ -25,20 +25,22 @@ export function attachRoomGame(nsp, { makeRoom, handlers, dispose = () => {}, la
 
   nsp.on('connection', (socket) => {
     socket.emit('hello', { lanUrls });
-    const current = () => {
-      const room = rooms.get(socket.data.code);
-      const playerId = socket.data.playerId;
-      if (!room || !room.player(playerId) || room.player(playerId).socketId !== socket.id) return {};
-      return { room, pid: playerId };
-    };
-    const enter = async (room, { name, token, spectator }, callback) => {
+    const transact = (room, fn, options) => store ? store.transact(room, fn, options) : fn();
+    const disconnect = room => transact(room, () => room.disconnect(socket.id));
+    const enter = async (room, message, callback, create = false) => {
+      const { name, token, spectator, botCount } = message;
       const previous = rooms.get(socket.data.code);
-      if (previous && previous !== room) previous.disconnect(socket.id);
-      const result = room.join({ token, name: cleanName(name), socketId: socket.id, spectator: !!spectator });
+      if (previous && previous !== room) await disconnect(previous);
+      const result = await transact(room, () => {
+        const joined = room.join({ token, name: cleanName(name), socketId: socket.id, spectator: !!spectator });
+        if (!joined.error && create) room.startPractice?.(botCount);
+        return joined;
+      }, { create });
       if (result.error) return reply(callback, { error: result.error });
+      rooms.set(room.code, room);
       socket.data.code = room.code;
       socket.data.playerId = result.player.id;
-      if (store) await store.save(room);
+      if (!socket.connected) return disconnect(room);
       reply(callback, { ok: true, code: room.code });
       socket.emit('state', room.viewFor(result.player.id));
     };
@@ -57,25 +59,19 @@ export function attachRoomGame(nsp, { makeRoom, handlers, dispose = () => {}, la
       if (rooms.size >= maxRooms) cleanupRooms(0);
       if (rooms.size >= maxRooms) return reply(callback, { error: '방이 너무 많아요. 잠시 뒤에 다시 시도해 주세요' });
       const code = newCode();
-      const room = makeRoom(code, (changed) => {
-        broadcast(changed);
-        if (store) void store.save(changed).catch((error) => console.error('[room persistence]', error));
-      }, message);
-      rooms.set(code, room);
-      await enter(room, message, callback);
-      room.startPractice?.(message.botCount);
+      const room = makeRoom(code, broadcast, message);
+      store?.bind(room);
+      await enter(room, message, callback, true);
     });
     on('join', async (message, callback) => {
       if (!isToken(message.token)) return reply(callback, { error: '잘못된 요청이에요' });
       const code = typeof message.code === 'string' ? message.code.trim().toUpperCase().slice(0, 8) : '';
       let room = rooms.get(code);
-      if (!room && store && hydrate) {
-        const saved = await store.load(code);
-        if (saved) {
-          room = hydrate(saved, (changed) => {
-            broadcast(changed);
-            void store.save(changed).catch((error) => console.error('[room persistence]', error));
-          });
+      if (!room && store && await store.load(code)) {
+        room = rooms.get(code);
+        if (!room) {
+          room = makeRoom(code, broadcast, {});
+          store.bind(room);
           rooms.set(code, room);
         }
       }
@@ -84,46 +80,45 @@ export function attachRoomGame(nsp, { makeRoom, handlers, dispose = () => {}, la
     });
     for (const [event, handler] of Object.entries(handlers)) {
       on(event, async (message, callback) => {
-        const { room, pid } = current();
+        const room = rooms.get(socket.data.code);
+        const pid = socket.data.playerId;
         if (!room) return reply(callback, { error: '방에 들어가 있지 않아요' });
-        const execute = () => {
-          const result = handler(room, pid, message) ?? {};
-          if (result.kickSocket) {
-          const target = nsp.sockets.get(result.kickSocket);
-          if (target) {
-            target.data.code = null;
-            target.data.playerId = null;
-            target.emit('kicked', { code: room.code });
-          }
-          }
+        const result = await transact(room, () => {
+          // A refresh may have replaced this socket on another server.
+          if (room.player(pid)?.socketId !== socket.id) return { error: '새로 접속한 창에서 진행해 주세요' };
+          return handler(room, pid, message) ?? {};
+        });
+        if (result.kickSocket) {
+          nsp.to(result.kickSocket).emit('kicked', { code: room.code });
           delete result.kickSocket;
-          return result;
-        };
-        const result = store ? await store.transact(room, execute) : execute();
+        }
+        if (result.error && room.player(pid)?.socketId === socket.id) socket.emit('state', room.viewFor(pid));
         reply(callback, result);
       });
     }
-    on('leave', (_message, callback) => {
-      const { room, pid } = current();
-      if (!room) return reply(callback, { error: '방에 들어가 있지 않아요' });
-      room.leave(pid);
+    on('leave', async (_message, callback) => {
+      const room = rooms.get(socket.data.code);
+      const pid = socket.data.playerId;
+      if (room) await transact(room, () => {
+        if (room.player(pid)?.socketId === socket.id) room.leave(pid);
+      });
       socket.data.code = null;
       socket.data.playerId = null;
       reply(callback, {});
     });
     socket.on('disconnect', () => {
-      const { room } = current();
-      room?.disconnect(socket.id);
+      const room = rooms.get(socket.data.code);
+      if (room) Promise.resolve(disconnect(room)).catch(error => console.error('[disconnect]', error));
     });
   });
 
   function cleanupRooms(idleMs = 10 * 60_000) {
     for (const [code, room] of rooms) {
-      const someone = room.players.some((player) => player.connected && !player.bot);
+      const someone = room.players.some((player) => player.connected && !player.bot && (!store || nsp.sockets.has(player.socketId)));
       if (!someone && Date.now() - room.lastActive >= idleMs) {
         dispose(room);
         rooms.delete(code);
-        if (store) void store.remove(code).catch((error) => console.error('[room persistence]', error));
+        // Redis expires the shared room. Another server may still own live sockets.
       }
     }
   }

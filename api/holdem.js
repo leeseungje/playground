@@ -4,7 +4,7 @@ import { createClient } from 'redis';
 import { createAdapter } from '@socket.io/redis-streams-adapter';
 import { attachRoomGame } from '../server/room-namespace.js';
 import { holdemGame } from '../server/holdem-game.js';
-import { createRoomStore, hydrateRoom } from '../server/room-store.js';
+import { createRoomStore } from '../server/room-store.js';
 
 const server = http.createServer();
 const io = new Server(server, {
@@ -26,7 +26,7 @@ if (process.env.REDIS_URL) {
   store = createRoomStore(redis);
 }
 
-const game = attachRoomGame(io.of('/'), { ...holdemGame, lanUrls: [], store, hydrate: hydrateRoom });
+const game = attachRoomGame(io.of('/'), { ...holdemGame, lanUrls: [], store });
 setInterval(() => game.cleanupRooms(), 60_000).unref?.();
 
 export default server;

@@ -52,8 +52,8 @@ test('초기 3장 중 공개할 한 장을 선택하면 다른 두 장은 숨기
   revealAndCall(room, []);
   const over = room.round.players[0];
   over.total = room.round.target + 1;
-  assert.equal(room.currentActor().id, players[0].id);
-  assert.equal(room.play(players[0].id, 'draw').error, undefined);
+  assert.equal(room.currentActor().id, over.id);
+  assert.equal(room.play(over.id, "draw").error, undefined);
 });
 
 test('선은 첫 라운드 무작위, 다음 라운드부터 한 자리씩 이동한다', () => {
