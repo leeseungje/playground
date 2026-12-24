@@ -1,4 +1,5 @@
 // 테이블(무대) 그리기와 연출. 고정 좌표 무대를 화면에 맞춰 확대·축소한다.
+import { currentHand } from './hand-eval.js';
 import { el, svg, fmt, short, hueOf, initial, reducedMotion } from './util.js';
 import { createCard, setCard, sameCard } from './cards.js';
 import { createStack, flyingChips } from './chips.js';
@@ -793,15 +794,13 @@ export function createTable(rootWrap, { onSeatClick, onGoblinClick } = {}) {
   }
 
   let bestCache = { key: '', cards: [] };
-  let evalFn = null;
-  import('/shared/hand-eval.js').then((m) => (evalFn = m.currentHand)).catch(() => {});
   function myBestCards() {
     const me = state.players.find((p) => p.id === state.me);
-    if (!evalFn || !me?.cards || me.cards[0] === 'back' || me.folded) return [];
+    if (!me?.cards || me.cards[0] === 'back' || me.folded) return [];
     const all = [...me.cards, ...(state.hand?.board ?? [])].filter((c) => c && typeof c === 'object');
     const key = JSON.stringify(all);
     if (key !== bestCache.key) {
-      const r = all.length >= 2 ? evalFn(all) : null;
+      const r = all.length >= 2 ? currentHand(all) : null;
       // 하이카드는 강조하지 않고, 페어·투페어·트리플·포카드는 짝이 맞는 카드만 강조한다
       bestCache = { key, cards: r && r.score[0] > 0 ? madeCards(r.score, r.cards) : [] };
     }

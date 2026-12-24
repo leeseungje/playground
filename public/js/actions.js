@@ -1,10 +1,8 @@
 // 하단 행동 영역: 내 족보, 폴드/체크/콜/레이즈, 미리 선택, 단축키
+import { currentHand } from './hand-eval.js';
 import { el, fmt, toast, hideToast } from './util.js';
 import { miniCard } from './cards.js';
 import { play } from './sound.js';
-
-let currentHand = null;
-import('/shared/hand-eval.js').then((m) => (currentHand = m.currentHand)).catch(() => {});
 
 export function createActions(root, { send }) {
   let state = null;
@@ -121,7 +119,7 @@ export function createActions(root, { send }) {
     if (!holding) prevBoardLen = (h.board || []).length;
     const all = [...cards, ...shownBoard];
     // 폴드한 뒤에는 족보를 보여 주지 않는다
-    const cur = currentHand && !p.folded ? currentHand(all) : null;
+    const cur = !p.folded ? currentHand(all) : null;
     // replaceChildren 에 null 을 넘기면 "null" 글자가 들어가므로 걸러 낸다
     info.replaceChildren(
       ...[
@@ -295,7 +293,7 @@ export function createActions(root, { send }) {
     const p = me();
     const h = state.hand;
     // 채팅 등으로 상태가 자주 와도, 바뀐 게 없으면 다시 그리지 않는다 (슬라이더 드래그가 끊기지 않게)
-    const iSig = JSON.stringify([p?.cards, h?.board, p?.folded, p?.spectator, !!h, !!currentHand]);
+    const iSig = JSON.stringify([p?.cards, h?.board, p?.folded, p?.spectator, !!h, h?.no, state.code]);
     if (iSig !== infoSig) {
       infoSig = iSig;
       renderInfo();

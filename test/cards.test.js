@@ -44,3 +44,11 @@ test('공용 모듈: 지금 내 족보 (2~7장)', async () => {
   assert.equal(handDetail([2, 13, 7, 14]), 'K·7 투페어');
   assert.equal(currentHand(c('Ad 2s 3h 4c 5d')).detail, '5 하이 스트레이트');
 });
+
+test('하단 족보: Q♥ 5♣가 리버 Q♣에서 Q·5 투페어로 바뀐다', async () => {
+  const { currentHand } = await import('../public/js/hand-eval.js');
+  const cards = c('Qh 5c 7c 4h 5s Ts Qc');
+  assert.deepEqual([2, 5, 6, 7].map(n => currentHand(cards.slice(0, n)).detail),
+    ['Q 하이', '5 원페어', '5 원페어', 'Q·5 투페어']);
+  assert.deepEqual(currentHand(cards).score, bestHand(cards).score);
+});
