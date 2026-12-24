@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Room } from '../server/game.js';
-import { encodeRoom, restoreRoom } from '../server/room-store.js';
+import { createRoomStore, encodeRoom, restoreRoom } from '../server/room-store.js';
 
 test('AI 연습방을 반복 복원해도 두 번째 판은 한 번만 시작한다', (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 10000 });
@@ -69,4 +69,30 @@ test('재접속한 차례에 이전 요청은 거절하고 새 콜과 레이즈�
     assert.ok(room.act(p.id, type, actions.minTo, current).error);
     assert.equal(before - room.player(p.id).chips, type === 'raise' ? actions.minTo - actions.myBet : actions.toCall);
   }
+});
+
+test('동시 요청이 충돌해도 최신 상태에서 재시도하고 성공한 변경만 전송한다', async () => {
+  const published = [];
+  const room = new Room('TEST', { onChange: r => published.push(r.revision) });
+  let raw = encodeRoom(room);
+  let conflict = true;
+  const store = createRoomStore({
+    get: async () => raw,
+    async eval(_, { arguments: [expected, next] }) {
+      if (conflict) {
+        conflict = false;
+        raw = JSON.stringify({ ...JSON.parse(raw), revision: 1, roomTitle: 'remote' });
+        return 0;
+      }
+      assert.equal(expected, raw);
+      raw = next;
+      return 1;
+    },
+  });
+  await Promise.all(['a', 'b'].map(letter => store.transact(room, () => {
+    room.roomTitle += letter;
+    room.changed();
+  })));
+  assert.deepEqual(published, [2, 3]);
+  assert.equal(JSON.parse(raw).roomTitle, 'remoteab');
 });

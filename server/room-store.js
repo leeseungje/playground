@@ -1,5 +1,4 @@
 import { Room } from './game.js';
-import { randomUUID } from 'node:crypto';
 
 const RUNTIME_KEYS = new Set([
   'onChange', 'now', 'schedule', 'turnCancel', 'flowCancel',
@@ -135,11 +134,10 @@ export function restoreRoom(room, raw) {
 
 export function createRoomStore(redis) {
   const key = (code) => `holdem:room:${code}`;
-  const lockKey = (code) => `holdem:lock:${code}`;
+  const pending = new WeakMap();
   const snapshots = new WeakMap();
   return {
-    // A timer can fire on any replica. Re-read the room under the same
-    // lock as socket actions. Restoring a newer snapshot cancels stale work.
+    // Restoring a newer snapshot cancels callbacks from the previous state.
     bind(room) {
       const schedule = room.schedule;
       room.schedule = (fn, ms) => {
@@ -154,15 +152,18 @@ export function createRoomStore(redis) {
       };
     },
     async load(code) { return redis.get(key(code)); },
-    async transact(room, operation, { create = false } = {}) {
-      const owner = randomUUID();
-      const lock = lockKey(room.code);
-      const deadline = Date.now() + 8_000;
-      while (!(await redis.set(lock, owner, { NX: true, PX: 15_000 }))) {
-        if (Date.now() >= deadline) throw new Error('Room state is busy');
-        await new Promise((resolve) => setTimeout(resolve, 40));
-      }
-      try {
+    transact(room, operation, options) {
+      // Serialize access to this in-memory instance, even while awaiting Redis.
+      const previous = pending.get(room) ?? Promise.resolve();
+      const task = previous.then(() => this.commit(room, operation, options));
+      pending.set(room, task.catch(() => {}));
+      return task;
+    },
+    async commit(room, operation, { create = false } = {}) {
+      // A worker can freeze as soon as its socket closes. Never hold a
+      // distributed lock across requests. Only publish a successful CAS.
+      const deadline = Date.now() + 6000;
+      do {
         const latest = await redis.get(key(room.code));
         if (create && latest) return { error: '방 코드가 겹쳤어요. 다시 시도해 주세요' };
         if (!create && !latest) return { error: '방을 찾을 수 없어요' };
@@ -176,10 +177,15 @@ export function createRoomStore(redis) {
           if (dirty || create) {
             room.revision = (room.revision ?? 0) + 1;
             const raw = encodeRoom(room);
-            const saved = await redis.eval(
-              "if redis.call('get', KEYS[1]) ~= ARGV[1] then return 0 end redis.call('set', KEYS[2], ARGV[2], 'EX', 86400) return 1",
-              { keys: [lock, key(room.code)], arguments: [owner, raw] });
-            if (!saved) throw new Error('Room lock expired');
+            const saved = create
+              ? await redis.set(key(room.code), raw, { NX: true, EX: 86400 })
+              : await redis.eval(
+                "if redis.call('get', KEYS[1]) ~= ARGV[1] then return 0 end redis.call('set', KEYS[1], ARGV[2], 'EX', 86400) return 1",
+                { keys: [key(room.code)], arguments: [latest, raw] });
+            if (!saved) {
+              snapshots.delete(room);
+              continue;
+            }
             snapshots.set(room, raw);
           } else snapshots.set(room, latest);
         } catch (error) {
@@ -190,12 +196,8 @@ export function createRoomStore(redis) {
         }
         if (dirty) notify(room);
         return result;
-      } finally {
-        await redis.eval("if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end", {
-          keys: [lock],
-          arguments: [owner],
-        });
-      }
+      } while (Date.now() < deadline);
+      return { error: '방 상태가 변경됐어요. 다시 시도해 주세요' };
     },
   };
 }
