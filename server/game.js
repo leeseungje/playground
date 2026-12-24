@@ -977,6 +977,15 @@ export class Room {
     const toCall = h.currentBet - s.bet;
     this.say(`${s.p.name}님 차례입니다.${toCall > 0 ? ` (콜 ${Math.min(toCall, s.p.chips).toLocaleString('ko-KR')})` : ''}`, { log: false });
     this.emit('turn', { pid: s.id });
+    h.actionDueAt = s.p.bot ? this.now() + Math.min(ms, randomInt(700, 1900)) : h.turnEndsAt;
+    this.scheduleTurn();
+  }
+
+  scheduleTurn() {
+    const h = this.hand;
+    const s = this.currentSeat();
+    // Older snapshots only recorded the public turn deadline.
+    const due = h.actionDueAt ?? (s.p.bot ? Math.min(h.turnEndsAt, this.now() + randomInt(700, 1900)) : h.turnEndsAt);
     const handNo = h.no;
     this.turnCancel = this.schedule(() => {
       this.turnCancel = null;
@@ -989,7 +998,7 @@ export class Room {
       this.say(`${s.p.name}님 시간이 지나 자동으로 ${ACTION_LABEL[timeout]}했어요.`);
       this.doAction(s, timeout);
       this.changed();
-    }, s.p.bot ? Math.min(ms, randomInt(700, 1900)) : ms);
+    }, Math.max(0, due - this.now()));
   }
 
   playPracticeTurn(seat) {

@@ -46,19 +46,24 @@ export function encodeRoom(room) {
   });
 }
 
-export function hydrateRoom(raw, onChange) {
+function decodeRoom(raw) {
   const state = JSON.parse(raw, (_key, value) => {
     if (value && Array.isArray(value.__roomMap)) return new Map(value.__roomMap);
     if (value && Array.isArray(value.__roomSet)) return new Set(value.__roomSet);
     return value;
   });
-  const room = Object.assign(Object.create(Room.prototype), state);
-  room.onChange = onChange;
-  room.now = () => Date.now();
-  room.schedule = (fn, ms) => {
-    const timer = setTimeout(fn, ms);
-    return () => clearTimeout(timer);
-  };
+  return state;
+}
+
+export function hydrateRoom(raw, onChange) {
+  const state = decodeRoom(raw);
+  return applyState(new Room(state.code, { onChange }), state);
+}
+
+// Only schedule callbacks on the live room. A temporary hydrated copy would
+// keep broadcasting and saving a competing hand after the next action.
+function applyState(room, state) {
+  Object.assign(room, state);
   room.turnCancel = null;
   room.flowCancel = null;
   room.goblinSpawnCancel = null;
@@ -73,7 +78,7 @@ export function hydrateRoom(raw, onChange) {
   // A function recycle clears native timers. Resume the pending player turn
   // from the restored hand so a recovered room does not remain frozen.
   if (!resumeFlow(room) && room.hand && room.hand.street !== 'done' && room.currentSeat?.()) {
-    room.setTurn(room.hand.toActIdx);
+    room.scheduleTurn();
   }
   if (room.goblin?.id) {
     const id = room.goblin.id;
@@ -108,7 +113,8 @@ export function hydrateRoom(raw, onChange) {
 }
 
 export function restoreRoom(room, raw) {
-  const restored = hydrateRoom(raw, room.onChange);
+  const state = decodeRoom(raw);
+  for (const cancel of room.loanRequestTimers.values()) cancel();
   room.clearTurnTimer?.();
   room.clearFlowTimer?.();
   room.goblinSpawnCancel?.();
@@ -116,22 +122,7 @@ export function restoreRoom(room, raw) {
   for (const key of Object.keys(room)) {
     if (!RUNTIME_KEYS.has(key)) delete room[key];
   }
-  Object.assign(room, restored, {
-    onChange: room.onChange,
-    now: room.now,
-    schedule: room.schedule,
-    turnCancel: null,
-    flowCancel: null,
-    goblinSpawnCancel: null,
-    goblinExpireCancel: null,
-    loanRequestTimers: new Map(),
-  });
-  for (const seat of room.hand?.seats ?? []) {
-    const player = room.player(seat.id);
-    if (player) seat.p = player;
-  }
-  if (!resumeFlow(room) && room.hand && room.hand.street !== 'done' && room.currentSeat?.()) room.setTurn(room.hand.toActIdx);
-  return room;
+  return applyState(room, state);
 }
 
 export function createRoomStore(redis) {
